@@ -10,6 +10,10 @@ let package = Package(
             name: "claude-multi",
             dependencies: ["ProfileKit"]
         ),
+        .executableTarget(
+            name: "claude-multi-bar",
+            dependencies: ["ProfileKit"]
+        ),
         .testTarget(
             name: "ProfileKitTests",
             dependencies: ["ProfileKit"]

@@ -8,13 +8,6 @@ public enum ProfileManagerError: Error, Equatable {
 public final class ProfileManager {
     public typealias Launcher = (String) throws -> Void
 
-    private let store: ProfileStore
-    private let builder: StubAppBuilder
-    private let appsDir: String
-    private let dataRoot: String
-    private let tracker: LastLaunchedTracker
-    private let launcher: Launcher
-
     public static let defaultLauncher: Launcher = { path in
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
@@ -22,6 +15,13 @@ public final class ProfileManager {
         try p.run()
         p.waitUntilExit()
     }
+
+    private let store: ProfileStore
+    private let builder: StubAppBuilder
+    private let appsDir: String
+    private let dataRoot: String
+    private let tracker: LastLaunchedTracker
+    private let launcher: Launcher
 
     public init(store: ProfileStore, builder: StubAppBuilder,
                 appsDir: String, dataRoot: String,
@@ -62,7 +62,6 @@ public final class ProfileManager {
         let profile = try create(name: name, color: color)
         let fm = FileManager.default
         guard fm.fileExists(atPath: sourcePath) else { return profile }
-        // Copy contents of source into the (already-created) empty data dir.
         let items = try fm.contentsOfDirectory(atPath: sourcePath)
         for item in items {
             let from = sourcePath + "/" + item
