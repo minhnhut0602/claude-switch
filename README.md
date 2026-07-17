@@ -29,3 +29,13 @@ Each profile's app gets a distinct dock icon: the Claude icon with a colored
 corner badge (the profile color) and the profile's initial.
 
 Menu-bar integration is planned for a future release.
+
+## Menu bar app
+
+A companion menu-bar app is included:
+
+    swift run claude-multi-bar &
+
+It shows the last-launched profile as a colored letter badge in the menu bar.
+Open the menu to launch profiles, create new ones, or quit. Alphabetical
+profile list with colored dots.
