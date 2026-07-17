@@ -1,4 +1,5 @@
 import XCTest
+import AppKit
 @testable import ProfileKit
 
 final class StubAppBuilderTests: XCTestCase {
@@ -54,5 +55,35 @@ final class StubAppBuilderTests: XCTestCase {
         let script = try String(contentsOf: launcher, encoding: .utf8)
 
         XCTAssertTrue(script.contains(#"--user-data-dir="/tmp/cm data/work""#))
+    }
+
+    func testWritesIconAndSetsIconFile() throws {
+        let base = NSImage(size: NSSize(width: 128, height: 128))
+        base.lockFocus(); NSColor.red.setFill()
+        NSRect(x: 0, y: 0, width: 128, height: 128).fill(); base.unlockFocus()
+        let baseIcon = FileManager.default.temporaryDirectory
+            .appendingPathComponent("base-\(UUID().uuidString).icns")
+        try IconTinter().writeICNS(base: base, color: try NSColor(hexString: "#3B82F6"),
+                                   letter: "X", to: baseIcon)
+
+        let out = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cm-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        let profile = Profile(id: "work", name: "Work", color: "#3B82F6",
+                              dataDir: "/tmp/cm-data/work",
+                              appPath: out.appendingPathComponent("Claude - Work.app").path)
+
+        let builder = StubAppBuilder(
+            claudeBinaryPath: "/Applications/Claude.app/Contents/MacOS/Claude",
+            baseIconPath: baseIcon.path)
+        try builder.build(profile: profile)
+
+        let appURL = URL(fileURLWithPath: profile.appPath)
+        let icns = appURL.appendingPathComponent("Contents/Resources/icon.icns")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: icns.path))
+        let plistText = try String(
+            contentsOf: appURL.appendingPathComponent("Contents/Info.plist"), encoding: .utf8)
+        XCTAssertTrue(plistText.contains("CFBundleIconFile"))
+        XCTAssertTrue(plistText.contains("<string>icon</string>"))
     }
 }
