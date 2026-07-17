@@ -48,7 +48,7 @@ public struct StubAppBuilder {
         // Launcher script
         let launcher = """
         #!/bin/sh
-        exec "\(claudeBinaryPath)" --user-data-dir="\(profile.dataDir)" "$@"
+        exec arch -arm64 "\(claudeBinaryPath)" --user-data-dir="\(profile.dataDir)" "$@"
         """
         let launcherURL = macOSDir.appendingPathComponent("launcher")
         try launcher.write(to: launcherURL, atomically: true, encoding: .utf8)

@@ -32,7 +32,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
-            button.image = statusBadgeIcon()
+            let img = statusBadgeIcon()
+            if let img {
+                button.imagePosition = .imageOnly
+                button.image = img
+            } else {
+                button.title = "CM"
+            }
         }
 
         let menu = NSMenu()
@@ -156,8 +162,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func fallbackBadge() -> NSImage? {
         let tinter = IconTinter()
-        guard let gray = try? NSColor(hexString: "#9CA3AF"),
-              let rep = try? tinter.renderBadge(color: gray, letter: "C", pixels: 44),
+        guard let accent = try? NSColor(hexString: "#D97706"),
+              let rep = try? tinter.renderBadge(color: accent, letter: "M", pixels: 44),
               let data = rep.representation(using: .png, properties: [:]) else { return nil }
         let image = NSImage(data: data)
         image?.isTemplate = false
