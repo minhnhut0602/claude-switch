@@ -52,6 +52,47 @@ public struct IconTinter {
         (16,1),(16,2),(32,1),(32,2),(128,1),(128,2),(256,1),(256,2),(512,1),(512,2)
     ]
 
+    /// Render a standalone colored badge (circle with white letter) at the given pixel size.
+    /// Used for menu-bar status item icons. Letter always drawn (unlike corner badge).
+    public func renderBadge(color: NSColor, letter: String, pixels: Int) throws -> NSBitmapImageRep {
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else {
+            throw IconTinterError.baseIconLoadFailed
+        }
+        rep.size = NSSize(width: pixels, height: pixels)
+
+        let ctx = NSGraphicsContext(bitmapImageRep: rep)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = ctx
+
+        let full = NSRect(x: 0, y: 0, width: pixels, height: pixels)
+        // Circle centered, 85% of canvas
+        let margin = CGFloat(pixels) * 0.075
+        let circleRect = full.insetBy(dx: margin, dy: margin)
+        color.setFill()
+        NSBezierPath(ovalIn: circleRect).fill()
+
+        // Letter centered
+        let fontSize = circleRect.width * 0.55
+        if let ch = letter.first {
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.boldSystemFont(ofSize: fontSize),
+                .foregroundColor: NSColor.white,
+            ]
+            let str = NSString(string: String(ch).uppercased())
+            let textSize = str.size(withAttributes: attrs)
+            let origin = NSPoint(
+                x: circleRect.midX - textSize.width / 2,
+                y: circleRect.midY - textSize.height / 2)
+            str.draw(at: origin, withAttributes: attrs)
+        }
+
+        NSGraphicsContext.restoreGraphicsState()
+        return rep
+    }
+
     /// Render all sizes, assemble a .icns via iconutil, write to `dest`.
     public func writeICNS(base: NSImage, color: NSColor, letter: String, to dest: URL) throws {
         let fm = FileManager.default

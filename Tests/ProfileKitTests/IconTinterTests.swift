@@ -34,4 +34,20 @@ final class IconTinterTests: XCTestCase {
         let size = try FileManager.default.attributesOfItem(atPath: out.path)[.size] as? Int ?? 0
         XCTAssertGreaterThan(size, 0)
     }
+
+    func testRenderBadgeProducesExactPixelSize() throws {
+        let tinter = IconTinter()
+        let rep = try tinter.renderBadge(
+            color: try NSColor(hexString: "#3B82F6"), letter: "W", pixels: 22)
+        XCTAssertEqual(rep.pixelsWide, 22)
+        XCTAssertEqual(rep.pixelsHigh, 22)
+    }
+
+    func testRenderBadgeAt44px() throws {
+        let tinter = IconTinter()
+        let rep = try tinter.renderBadge(
+            color: try NSColor(hexString: "#10B981"), letter: "A", pixels: 44)
+        XCTAssertEqual(rep.pixelsWide, 44)
+        XCTAssertEqual(rep.pixelsHigh, 44)
+    }
 }
