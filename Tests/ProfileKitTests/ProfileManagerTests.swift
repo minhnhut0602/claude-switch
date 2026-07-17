@@ -1,0 +1,44 @@
+import XCTest
+@testable import ProfileKit
+
+final class ProfileManagerTests: XCTestCase {
+    private func makeManager() throws -> (ProfileManager, URL) {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cm-\(UUID().uuidString)")
+        let store = ProfileStore(fileURL: base.appendingPathComponent("profiles.json"))
+        let builder = StubAppBuilder(claudeBinaryPath: "/Applications/Claude.app/Contents/MacOS/Claude")
+        let mgr = ProfileManager(
+            store: store,
+            builder: builder,
+            appsDir: base.appendingPathComponent("Applications").path,
+            dataRoot: base.appendingPathComponent("data").path
+        )
+        return (mgr, base)
+    }
+
+    func testCreateAddsProfileAndBundle() throws {
+        let (mgr, _) = try makeManager()
+        let p = try mgr.create(name: "Work", color: "#3B82F6")
+        XCTAssertEqual(p.id, "work")
+        XCTAssertTrue(FileManager.default.fileExists(
+            atPath: p.appPath + "/Contents/MacOS/launcher"))
+        XCTAssertEqual(try mgr.list().map(\.id), ["work"])
+    }
+
+    func testCreateDuplicateThrows() throws {
+        let (mgr, _) = try makeManager()
+        _ = try mgr.create(name: "Work", color: "#3B82F6")
+        XCTAssertThrowsError(try mgr.create(name: "Work", color: "#000000"))
+    }
+
+    func testRemoveDeletesBundleKeepsDataByDefault() throws {
+        let (mgr, _) = try makeManager()
+        let p = try mgr.create(name: "Work", color: "#3B82F6")
+        try FileManager.default.createDirectory(
+            atPath: p.dataDir, withIntermediateDirectories: true)
+        try mgr.remove(id: "work", deleteData: false)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: p.appPath))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: p.dataDir))
+        XCTAssertEqual(try mgr.list(), [])
+    }
+}

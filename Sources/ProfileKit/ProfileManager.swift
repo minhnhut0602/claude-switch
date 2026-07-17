@@ -1,0 +1,54 @@
+import Foundation
+
+public enum ProfileManagerError: Error, Equatable {
+    case duplicateName(String)
+}
+
+public final class ProfileManager {
+    private let store: ProfileStore
+    private let builder: StubAppBuilder
+    private let appsDir: String
+    private let dataRoot: String
+
+    public init(store: ProfileStore, builder: StubAppBuilder,
+                appsDir: String, dataRoot: String) {
+        self.store = store
+        self.builder = builder
+        self.appsDir = appsDir
+        self.dataRoot = dataRoot
+    }
+
+    public func list() throws -> [Profile] { try store.load() }
+
+    @discardableResult
+    public func create(name: String, color: String) throws -> Profile {
+        let id = Profile.slugify(name)
+        if try store.load().contains(where: { $0.id == id }) {
+            throw ProfileManagerError.duplicateName(name)
+        }
+        let appPath = "\(appsDir)/Claude - \(name).app"
+        let dataDir = "\(dataRoot)/\(id)"
+        let profile = Profile(id: id, name: name, color: color,
+                              dataDir: dataDir, appPath: appPath)
+        try FileManager.default.createDirectory(
+            atPath: dataDir, withIntermediateDirectories: true)
+        try builder.build(profile: profile)
+        try store.add(profile)
+        return profile
+    }
+
+    public func remove(id: String, deleteData: Bool) throws {
+        let profiles = try store.load()
+        guard let profile = profiles.first(where: { $0.id == id }) else {
+            throw ProfileStoreError.notFound(id)
+        }
+        let fm = FileManager.default
+        if fm.fileExists(atPath: profile.appPath) {
+            try fm.removeItem(atPath: profile.appPath)
+        }
+        if deleteData, fm.fileExists(atPath: profile.dataDir) {
+            try fm.removeItem(atPath: profile.dataDir)
+        }
+        try store.remove(id: id)
+    }
+}
