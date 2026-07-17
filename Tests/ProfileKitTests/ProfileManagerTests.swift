@@ -41,4 +41,19 @@ final class ProfileManagerTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: p.dataDir))
         XCTAssertEqual(try mgr.list(), [])
     }
+
+    func testMigrateCopiesSourceIntoNewProfileDataDir() throws {
+        let (mgr, base) = try makeManager()
+        let src = base.appendingPathComponent("SourceClaude")
+        try FileManager.default.createDirectory(at: src, withIntermediateDirectories: true)
+        try "token".write(to: src.appendingPathComponent("session"),
+                          atomically: true, encoding: .utf8)
+
+        let p = try mgr.migrate(name: "Main", color: "#10B981", from: src.path)
+        let copied = p.dataDir + "/session"
+        XCTAssertTrue(FileManager.default.fileExists(atPath: copied))
+        // Source untouched (non-destructive).
+        XCTAssertTrue(FileManager.default.fileExists(
+            atPath: src.appendingPathComponent("session").path))
+    }
 }

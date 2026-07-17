@@ -36,6 +36,14 @@ enum CLI {
                     return 1
                 }
                 openApp(p.appPath)
+            case "migrate":
+                let name = rest.first ?? "Main"
+                let color = flagValue(rest, "--color") ?? "#10B981"
+                let home = FileManager.default.homeDirectoryForCurrentUser.path
+                let source = flagValue(rest, "--from")
+                    ?? "\(home)/Library/Application Support/Claude"
+                let p = try mgr.migrate(name: name, color: color, from: source)
+                print("Migrated into \(p.name) (\(p.dataDir))")
             case "remove":
                 guard let name = rest.first else { return usage() }
                 let deleteData = rest.contains("--delete-data")
@@ -73,6 +81,7 @@ enum CLI {
           create <name> [--color #RRGGBB]
           list
           launch <name>
+          migrate [name] [--from <dir>] [--color #RRGGBB]
           remove <name> [--delete-data]
         """)
         return 2

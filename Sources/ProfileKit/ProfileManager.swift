@@ -37,6 +37,22 @@ public final class ProfileManager {
         return profile
     }
 
+    @discardableResult
+    public func migrate(name: String, color: String, from sourcePath: String) throws -> Profile {
+        let profile = try create(name: name, color: color)
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: sourcePath) else { return profile }
+        // Copy contents of source into the (already-created) empty data dir.
+        let items = try fm.contentsOfDirectory(atPath: sourcePath)
+        for item in items {
+            let from = sourcePath + "/" + item
+            let to = profile.dataDir + "/" + item
+            if fm.fileExists(atPath: to) { try fm.removeItem(atPath: to) }
+            try fm.copyItem(atPath: from, toPath: to)
+        }
+        return profile
+    }
+
     public func remove(id: String, deleteData: Bool) throws {
         let profiles = try store.load()
         guard let profile = profiles.first(where: { $0.id == id }) else {
