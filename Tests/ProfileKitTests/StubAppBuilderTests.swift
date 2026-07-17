@@ -24,7 +24,7 @@ final class StubAppBuilderTests: XCTestCase {
         // Launcher references the real binary and the profile data dir.
         let script = try String(contentsOf: launcher, encoding: .utf8)
         XCTAssertTrue(script.contains("/Applications/Claude.app/Contents/MacOS/Claude"))
-        XCTAssertTrue(script.contains("--user-data-dir=/tmp/cm-data/work"))
+        XCTAssertTrue(script.contains(#"--user-data-dir="/tmp/cm-data/work""#))
 
         // Plist carries the derived bundle id and name.
         let plistText = try String(contentsOf: plist, encoding: .utf8)
@@ -35,5 +35,24 @@ final class StubAppBuilderTests: XCTestCase {
         let attrs = try FileManager.default.attributesOfItem(atPath: launcher.path)
         let perms = (attrs[.posixPermissions] as? NSNumber)?.uint16Value ?? 0
         XCTAssertEqual(perms & 0o111, 0o111)
+    }
+
+    func testQuotesDataDirWithSpaces() throws {
+        let out = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cm-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+
+        let profile = Profile(id: "work", name: "Work", color: "#3B82F6",
+                              dataDir: "/tmp/cm data/work",
+                              appPath: out.appendingPathComponent("Claude - Work.app").path)
+
+        let builder = StubAppBuilder(claudeBinaryPath: "/Applications/Claude.app/Contents/MacOS/Claude")
+        try builder.build(profile: profile)
+
+        let appURL = URL(fileURLWithPath: profile.appPath)
+        let launcher = appURL.appendingPathComponent("Contents/MacOS/launcher")
+        let script = try String(contentsOf: launcher, encoding: .utf8)
+
+        XCTAssertTrue(script.contains(#"--user-data-dir="/tmp/cm data/work""#))
     }
 }
