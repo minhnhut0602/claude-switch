@@ -1,7 +1,7 @@
 # claude-multi Install/Packaging — Design Spec
 
 Date: 2026-07-17
-Status: Approved (design)
+Status: Implemented, verified
 Follows: 2026-07-17-claude-multi-design.md, 2026-07-17-icontinter-design.md,
          2026-07-17-claude-multi-bar-design.md
 
@@ -25,15 +25,17 @@ Nothing else. No shell scripts, no Homebrew, no .dmg.
 
 ## Binary install
 
-Both release binaries copied to `~/bin/`:
+Only `claude-multi` copied to `~/bin/`:
 
 - `~/.build/release/claude-multi` → `~/bin/claude-multi`
-- `~/.build/release/claude-multi-bar` → `~/bin/claude-multi-bar`
+
+The menu-bar app runs exclusively from its `.app` wrapper — no separate
+`~/bin/claude-multi-bar` copy needed.
 
 Assumes `~/bin` is in PATH. The `make install` output prints a PATH setup
 reminder if `~/bin` isn't currently on PATH.
 
-`make uninstall` removes both files. Prompts before removing
+`make uninstall` removes `~/bin/claude-multi`. Prompts before removing
 `~/.claude-multi/` (the profiles + data directory) — defaults to KEEP.
 
 ## Menu-bar .app wrapper
@@ -120,11 +122,11 @@ The `make install` output includes a clear reminder:
   Drag ~/Applications/Claude Multi Bar.app into the list, or click '+' and navigate there.
 ```
 
-## First-run Gatekeeper
+## First run
 
-macOS Gatekeeper will block an unsigned app the first time it's opened. The
-path: right-click → Open → confirm the dialog. This only happens once. The
-`make install` output documents this.
+SwiftPM ad-hoc-signs binaries on Apple Silicon with no quarantine xattr, so
+`open` normally works without Gatekeeper prompts. If macOS does block the app,
+right-click → Open is a one-time fallback.
 
 ## Makefile structure
 
@@ -135,12 +137,12 @@ build:
     swift build -c release
 
 install: build
-    # create ~/bin + copy binaries
-    # create .app wrapper
-    # print PATH + login-item + Gatekeeper reminders
+    # create ~/bin + copy claude-multi only (bar runs from .app)
+    # create .app wrapper with Contents/MacOS/claude-multi-bar + Info.plist
+    # print PATH + login-item reminders (Gatekeeper noted as fallback only)
 
 uninstall:
-    # remove ~/bin/claude-multi, ~/bin/claude-multi-bar
+    # remove ~/bin/claude-multi
     # remove ~/Applications/Claude Multi Bar.app
     # prompt about ~/.claude-multi/ (default: keep)
 ```
@@ -163,3 +165,30 @@ uninstall:
 - No auto-update mechanism
 - No PATH management (user sets up `~/bin` in shell config themselves)
 - No `make clean` (use `rm -rf .build`)
+
+## Verification (2026-07-17)
+
+### CLI
+- [x] `make install` copies `claude-multi` to `~/bin/`: PASS
+- [x] `~/bin/claude-multi create SmokeTest ...` creates profile via installed binary: PASS
+- [x] `~/bin/claude-multi list` shows profiles: PASS
+- [x] `make uninstall` removes `~/bin/claude-multi`: PASS
+
+### Menu-bar .app
+- [x] `make install` creates `~/Applications/Claude Multi Bar.app` with
+  correct Info.plist (LSUIElement=true, CFBundleIdentifier=com.claudemulti.bar):
+  PASS
+- [x] `open ~/Applications/Claude\ Multi\ Bar.app` launches process (PID
+  visible in `ps aux`): PASS
+- [x] No Gatekeeper prompt (ad-hoc signed, no quarantine xattr): PASS
+- [ ] Menu opens, profiles listed with colored dots: MANUAL (need GUI — see
+  Task 4 steps below)
+- [ ] Status icon appears in menu bar: MANUAL
+- [ ] `killall claude-multi-bar` kills the process, re-launch works: PASS
+
+### Uninstall
+- [x] `make uninstall` removes binary and .app: PASS
+- [x] `~/.claude-multi/` data directory preserved with warning: PASS
+
+### Login item (MANUAL — needs reboot)
+- [ ] Menu bar icon appears automatically after reboot/relogin
