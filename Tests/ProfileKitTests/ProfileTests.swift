@@ -14,4 +14,8 @@ final class ProfileTests: XCTestCase {
     func testSlugifyLowercasesAndDashes() {
         XCTAssertEqual(Profile.slugify("My Work Account"), "my-work-account")
     }
+
+    func testSlugifyReturnsEmptyForAllPunctuation() {
+        XCTAssertEqual(Profile.slugify("!!!"), "")
+    }
 }

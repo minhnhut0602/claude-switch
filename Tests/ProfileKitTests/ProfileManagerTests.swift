@@ -56,4 +56,28 @@ final class ProfileManagerTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(
             atPath: src.appendingPathComponent("session").path))
     }
+
+    func testCreateThrowsInvalidNameWhenSlugIsEmpty() throws {
+        let (mgr, _) = try makeManager()
+        XCTAssertThrowsError(try mgr.create(name: "!!!", color: "#3B82F6")) { error in
+            guard case ProfileManagerError.invalidName(let name) = error else {
+                XCTFail("Expected invalidName, got \(error)")
+                return
+            }
+            XCTAssertEqual(name, "!!!")
+        }
+    }
+
+    func testCreateDetectsSlugCollisionFromDifferentName() throws {
+        let (mgr, _) = try makeManager()
+        try mgr.create(name: "Work", color: "#3B82F6")
+        // "Work" and "Work!" both slugify to "work"
+        XCTAssertThrowsError(try mgr.create(name: "Work!", color: "#10B981")) { error in
+            guard case ProfileManagerError.duplicateName(let name) = error else {
+                XCTFail("Expected duplicateName, got \(error)")
+                return
+            }
+            XCTAssertEqual(name, "Work!")
+        }
+    }
 }

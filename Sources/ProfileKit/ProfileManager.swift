@@ -2,6 +2,7 @@ import Foundation
 
 public enum ProfileManagerError: Error, Equatable {
     case duplicateName(String)
+    case invalidName(String)
 }
 
 public final class ProfileManager {
@@ -23,6 +24,9 @@ public final class ProfileManager {
     @discardableResult
     public func create(name: String, color: String) throws -> Profile {
         let id = Profile.slugify(name)
+        if id.isEmpty {
+            throw ProfileManagerError.invalidName(name)
+        }
         if try store.load().contains(where: { $0.id == id }) {
             throw ProfileManagerError.duplicateName(name)
         }
