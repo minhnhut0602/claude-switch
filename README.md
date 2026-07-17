@@ -9,8 +9,24 @@ Mac app (own dock icon + data directory) that launches Claude with its own
 - Claude Desktop installed at `/Applications/Claude.app`
 - Swift toolchain
 
-## Build
-    swift build -c release
+## Install
+
+    make install
+
+This builds a release binary, installs `claude-multi` to `~/bin/`, and creates
+a menu-bar app at `~/Applications/Claude Multi Bar.app`.
+
+Add to Login Items (System Settings > General > Login Items & Extensions) so
+the menu bar app starts automatically. SwiftPM ad-hoc-signs on Apple Silicon,
+so `open` normally works without Gatekeeper prompts — if macOS blocks it,
+right-click the app → Open (once).
+
+## Uninstall
+
+    make uninstall
+
+Removes the installed binary and the menu-bar app. Profile data at
+`~/.claude-multi/` is kept — delete manually if desired.
 
 ## Usage
     claude-multi create Work --color '#3B82F6'
@@ -28,14 +44,17 @@ with a per-profile `--user-data-dir`. No copy of Claude — survives Claude upda
 Each profile's app gets a distinct dock icon: the Claude icon with a colored
 corner badge (the profile color) and the profile's initial.
 
-Menu-bar integration is planned for a future release.
-
 ## Menu bar app
 
-A companion menu-bar app is included:
+The companion menu-bar app (`~/Applications/Claude Multi Bar.app`) shows the
+last-launched profile as a colored letter badge in the menu bar. Open the menu
+to launch profiles, create new ones, or quit. Alphabetical profile list with
+colored dots.
+
+## Build from source
+
+    swift build -c release
 
     swift run claude-multi-bar &
 
-It shows the last-launched profile as a colored letter badge in the menu bar.
-Open the menu to launch profiles, create new ones, or quit. Alphabetical
-profile list with colored dots.
+All logic lives in `ProfileKit` — a library target shared by both executables.
