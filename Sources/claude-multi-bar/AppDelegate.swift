@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var mgr: ProfileManager?
     private var tracker: LastLaunchedTracker!
     private var claudeMissing: Bool = false
+    private var popover: NSPopover?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
@@ -49,13 +50,118 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: - Menu builder
 
     private func buildMenu(_ menu: NSMenu) {
-        // Task 5 fills this in.
+        let header = NSMenuItem(title: "Claude Multi", action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        menu.addItem(header)
+
+        menu.addItem(.separator())
+
+        if claudeMissing {
+            let errorItem = NSMenuItem(
+                title: "Claude.app not found in /Applications",
+                action: nil, keyEquivalent: "")
+            errorItem.isEnabled = false
+            menu.addItem(errorItem)
+        } else {
+            let profiles = (try? mgr?.list()) ?? []
+            for p in profiles.sorted(by: { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }) {
+                let item = NSMenuItem(title: p.name, action: #selector(launchProfile(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = p.id
+                item.image = coloredCircle(for: p.color)
+                menu.addItem(item)
+            }
+
+            menu.addItem(.separator())
+
+            let createItem = NSMenuItem(title: "+ New Profile…", action: #selector(openCreateDialog), keyEquivalent: "")
+            createItem.target = self
+            menu.addItem(createItem)
+        }
+
+        menu.addItem(.separator())
+
+        let quitItem = NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(quitItem)
+    }
+
+    private func coloredCircle(for hex: String) -> NSImage? {
+        guard let color = try? NSColor(hexString: hex) else { return nil }
+        let size = NSSize(width: 12, height: 12)
+        let image = NSImage(size: size)
+        image.lockFocus()
+        color.setFill()
+        let r = NSRect(origin: .zero, size: size)
+        NSBezierPath(ovalIn: r.insetBy(dx: 0.5, dy: 0.5)).fill()
+        image.unlockFocus()
+        return image
+    }
+
+    @objc private func launchProfile(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        _ = try? mgr?.launch(id: id)
+        if let button = statusItem.button {
+            button.image = statusBadgeIcon()
+        }
+    }
+
+    @objc private func openCreateDialog() {
+        guard let mgr = mgr else { return }
+        if popover == nil {
+            popover = NSPopover()
+            popover?.behavior = .transient
+        }
+        let view = CreateProfileView(
+            mgr: mgr,
+            onCreated: { [weak self] in
+                self?.popover?.close()
+                self?.popover = nil
+                if let button = self?.statusItem?.button {
+                    button.image = self?.statusBadgeIcon()
+                }
+            },
+            onCancel: { [weak self] in
+                self?.popover?.close()
+                self?.popover = nil
+            }
+        )
+        popover?.contentViewController = NSHostingController(rootView: view)
+        if let button = statusItem?.button {
+            popover?.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        }
     }
 
     // MARK: - Status icon
 
     private func statusBadgeIcon() -> NSImage? {
-        // Task 6 fills this in.
-        return nil
+        let tinter = IconTinter()
+        guard let id = tracker.lastLaunchedId(),
+              let profiles = try? mgr?.list(),
+              let profile = profiles.first(where: { $0.id == id }),
+              let color = try? NSColor(hexString: profile.color) else {
+            return fallbackBadge()
+        }
+        let letter = String(profile.name.prefix(1))
+        guard let rep = try? tinter.renderBadge(color: color, letter: letter, pixels: 44) else {
+            return fallbackBadge()
+        }
+        guard let data = rep.representation(using: .png, properties: [:]) else {
+            return fallbackBadge()
+        }
+        let image = NSImage(data: data)
+        image?.isTemplate = false
+        image?.size = NSSize(width: 18, height: 18)
+        return image
+    }
+
+    private func fallbackBadge() -> NSImage? {
+        let tinter = IconTinter()
+        guard let gray = try? NSColor(hexString: "#9CA3AF"),
+              let rep = try? tinter.renderBadge(color: gray, letter: "C", pixels: 44),
+              let data = rep.representation(using: .png, properties: [:]) else { return nil }
+        let image = NSImage(data: data)
+        image?.isTemplate = false
+        image?.size = NSSize(width: 18, height: 18)
+        return image
     }
 }
