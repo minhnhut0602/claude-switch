@@ -1,3 +1,3 @@
-import ProfileKit
+import Foundation
 
-print("claude-multi \(ProfileKit.version)")
+exit(CLI.run(CommandLine.arguments))
