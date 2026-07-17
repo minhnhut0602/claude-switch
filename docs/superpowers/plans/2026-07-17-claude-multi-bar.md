@@ -193,20 +193,25 @@ git commit -m "feat: add IconTinter.renderBadge for status icons"
 
 ---
 
-## Task 3: ProfileManager.launch(id:) + LastLaunchedTracker injection
+## Task 3: ProfileManager.launch(id:) + LastLaunchedTracker injection + Launcher seam
 
 **Files:**
 - Modify: `Sources/ProfileKit/ProfileManager.swift`
 - Modify: `Tests/ProfileKitTests/ProfileManagerTests.swift`
 - Modify: `Sources/claude-multi/CLI.swift` (refactor to use new launch)
 
+> **F1 fix:** launch() must NOT run `/usr/bin/open` directly — that spawns a
+> Claude GUI during `swift test`. Inject `Launcher` typealias as a constructor
+> parameter with a default that runs `open`. Tests inject a spy capturing the
+> path; real `open` runs only in CLI + manual smoke.
+
 - [ ] **Step 1: Write the failing test**
 
-In `ProfileManagerTests.swift`, update `makeManager()` to include a tracker, and add new test cases:
+In `ProfileManagerTests.swift`, update `makeManager()` to include a tracker AND a spy launcher, and add new test cases.
 
 Update `makeManager()`:
 ```swift
-    private func makeManager() throws -> (ProfileManager, URL) {
+    private func makeManager(launcher: ProfileManager.Launcher? = nil) throws -> (ProfileManager, URL) {
         let base = FileManager.default.temporaryDirectory
             .appendingPathComponent("cm-\(UUID().uuidString)")
         let store = ProfileStore(fileURL: base.appendingPathComponent("profiles.json"))
@@ -218,7 +223,8 @@ Update `makeManager()`:
             builder: builder,
             appsDir: base.appendingPathComponent("Applications").path,
             dataRoot: base.appendingPathComponent("data").path,
-            tracker: tracker
+            tracker: tracker,
+            launcher: launcher ?? { _ in }
         )
         return (mgr, base)
     }
@@ -231,38 +237,67 @@ Add test cases:
         XCTAssertThrowsError(try mgr.launch(id: "nonexistent"))
     }
 
-    func testLaunchRecordsLastLaunched() throws {
+    func testLaunchCallsLauncherAndRecordsLastLaunched() throws {
         let (mgr, base) = try makeManager()
         _ = try mgr.create(name: "Work", color: "#3B82F6")
-        try mgr.launch(id: "work")
-        let fileURL = base.appendingPathComponent("last-launched")
-        let content = try String(contentsOf: fileURL, encoding: .utf8)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        XCTAssertEqual(content, "work")
+
+        var capturedPath: String?
+        let spyMgr = ProfileManager(
+            store: ProfileStore(fileURL: base.appendingPathComponent("spy-profiles.json")),
+            builder: StubAppBuilder(claudeBinaryPath: "/Applications/Claude.app/Contents/MacOS/Claude"),
+            appsDir: base.appendingPathComponent("Applications").path,
+            dataRoot: base.appendingPathComponent("data").path,
+            tracker: LastLaunchedTracker(fileURL: base.appendingPathComponent("spy-ll")),
+            launcher: { path in capturedPath = path }
+        )
+        // Create the same profile in the spy store
+        _ = try spyMgr.create(name: "Work", color: "#3B82F6")
+        try spyMgr.launch(id: "work")
+
+        XCTAssertEqual(capturedPath, base.appendingPathComponent("Applications/Claude - Work.app").path)
+        // Tracker recorded the id
+        let recorded = LastLaunchedTracker(fileURL: base.appendingPathComponent("spy-ll")).lastLaunchedId()
+        XCTAssertEqual(recorded, "work")
     }
 ```
 
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `swift test --filter ProfileManagerTests`
-Expected: FAIL — extra argument `tracker` + `launch` not defined.
+Expected: FAIL — extra argument `tracker` / `launcher` + `launch` not defined.
 
-- [ ] **Step 3: Implement launch + tracker injection**
+- [ ] **Step 3: Implement launch + tracker + launcher seam**
 
 In `ProfileManager.swift`:
 
-Add `tracker` property and update init:
+Add the Launcher typealias and default:
+```swift
+    public typealias Launcher = (String) throws -> Void
+
+    private static let defaultLauncher: Launcher = { path in
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        p.arguments = [path]
+        try p.run()
+        p.waitUntilExit()
+    }
+```
+
+Add stored properties and update init:
 ```swift
     private let tracker: LastLaunchedTracker
+    private let launcher: Launcher
 
     public init(store: ProfileStore, builder: StubAppBuilder,
                 appsDir: String, dataRoot: String,
-                tracker: LastLaunchedTracker) {
+                tracker: LastLaunchedTracker,
+                launcher: @escaping Launcher = ProfileManager.defaultLauncher) {
         self.store = store
         self.builder = builder
         self.appsDir = appsDir
         self.dataRoot = dataRoot
         self.tracker = tracker
+        self.launcher = launcher
     }
 ```
 
@@ -273,11 +308,7 @@ Add `launch(id:)`:
         guard let profile = profiles.first(where: { $0.id == id }) else {
             throw ProfileStoreError.notFound(id)
         }
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        proc.arguments = [profile.appPath]
-        try proc.run()
-        proc.waitUntilExit()
+        try launcher(profile.appPath)
         try tracker.record(id: id)
     }
 ```
@@ -318,7 +349,7 @@ New:
 
 Remove the `openApp` private method (no longer used).
 
-Update ProfileManager construction in CLI to pass a tracker:
+Update ProfileManager construction in CLI to pass a tracker (launcher uses default):
 ```swift
             let home = FileManager.default.homeDirectoryForCurrentUser.path
             let tracker = LastLaunchedTracker(
@@ -341,7 +372,7 @@ Expected: build succeeds, all tests pass (~27 tests).
 
 ```bash
 git add -A
-git commit -m "feat: centralize launch in ProfileManager with LastLaunchedTracker"
+git commit -m "feat: centralize launch in ProfileManager with Launcher seam + tracker"
 ```
 
 ---
@@ -387,8 +418,9 @@ import ProfileKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
-    private var mgr: ProfileManager!
+    private var mgr: ProfileManager?
     private var tracker: LastLaunchedTracker!
+    private var claudeMissing: Bool = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
@@ -397,14 +429,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         tracker = LastLaunchedTracker(
             fileURL: URL(fileURLWithPath: "\(home)/.claude-multi/last-launched"))
         let locator = ClaudeLocator()
-        let binary = try! locator.binaryPath()
-        let iconPath = try? locator.iconPath()
-        let builder = StubAppBuilder(claudeBinaryPath: binary, baseIconPath: iconPath)
-        mgr = ProfileManager(
-            store: store, builder: builder,
-            appsDir: "\(home)/Applications",
-            dataRoot: "\(home)/.claude-multi/data",
-            tracker: tracker)
+
+        if let binary = try? locator.binaryPath() {
+            let iconPath = try? locator.iconPath()
+            let builder = StubAppBuilder(claudeBinaryPath: binary, baseIconPath: iconPath)
+            mgr = ProfileManager(
+                store: store, builder: builder,
+                appsDir: "\(home)/Applications",
+                dataRoot: "\(home)/.claude-multi/data",
+                tracker: tracker)
+            claudeMissing = false
+        } else {
+            claudeMissing = true
+        }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
@@ -420,7 +457,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuWillOpen(_ menu: NSMenu) {
         menu.removeAllItems()
-        // Rebuilt fresh each open — see Task 5 (menu builder).
         buildMenu(menu)
     }
 
@@ -474,22 +510,30 @@ Replace the stub `buildMenu` in AppDelegate:
 
         menu.addItem(.separator())
 
-        // Profiles
-        let profiles = (try? mgr.list()) ?? []
-        for p in profiles.sorted(by: { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }) {
-            let item = NSMenuItem(title: p.name, action: #selector(launchProfile(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = p.id
-            item.image = coloredCircle(for: p.color)
-            menu.addItem(item)
+        if claudeMissing {
+            let errorItem = NSMenuItem(
+                title: "Claude.app not found in /Applications",
+                action: nil, keyEquivalent: "")
+            errorItem.isEnabled = false
+            menu.addItem(errorItem)
+        } else {
+            // Profiles
+            let profiles = (try? mgr?.list()) ?? []
+            for p in profiles.sorted(by: { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }) {
+                let item = NSMenuItem(title: p.name, action: #selector(launchProfile(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = p.id
+                item.image = coloredCircle(for: p.color)
+                menu.addItem(item)
+            }
+
+            menu.addItem(.separator())
+
+            // Create
+            let createItem = NSMenuItem(title: "+ New Profile…", action: #selector(openCreateDialog), keyEquivalent: "")
+            createItem.target = self
+            menu.addItem(createItem)
         }
-
-        menu.addItem(.separator())
-
-        // Create
-        let createItem = NSMenuItem(title: "+ New Profile…", action: #selector(openCreateDialog), keyEquivalent: "")
-        createItem.target = self
-        menu.addItem(createItem)
 
         menu.addItem(.separator())
 
@@ -512,14 +556,14 @@ Replace the stub `buildMenu` in AppDelegate:
 
     @objc private func launchProfile(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
-        _ = try? mgr.launch(id: id)
+        _ = try? mgr?.launch(id: id)
         if let button = statusItem.button {
             button.image = statusBadgeIcon()
         }
     }
 
     @objc private func openCreateDialog() {
-        // Task 6 fills this in.
+        // Task 7 fills this in.
     }
 ```
 
@@ -549,7 +593,7 @@ Replace the stub `statusBadgeIcon` in AppDelegate:
     private func statusBadgeIcon() -> NSImage? {
         let tinter = IconTinter()
         guard let id = tracker.lastLaunchedId(),
-              let profiles = try? mgr.list(),
+              let profiles = try? mgr?.list(),
               let profile = profiles.first(where: { $0.id == id }),
               let color = try? NSColor(hexString: profile.color) else {
             return fallbackBadge()
@@ -563,6 +607,7 @@ Replace the stub `statusBadgeIcon` in AppDelegate:
         }
         let image = NSImage(data: data)
         image?.isTemplate = false
+        image?.size = NSSize(width: 18, height: 18)
         return image
     }
 
@@ -573,6 +618,7 @@ Replace the stub `statusBadgeIcon` in AppDelegate:
               let data = rep.representation(using: .png, properties: [:]) else { return nil }
         let image = NSImage(data: data)
         image?.isTemplate = false
+        image?.size = NSSize(width: 18, height: 18)
         return image
     }
 ```
@@ -695,6 +741,7 @@ In `AppDelegate.swift`, add a `popover` property:
 Implement `openCreateDialog`:
 ```swift
     @objc private func openCreateDialog() {
+        guard let mgr = mgr else { return }
         if popover == nil {
             popover = NSPopover()
             popover?.behavior = .transient
@@ -821,20 +868,30 @@ git commit -m "docs: document menu-bar app"
 ## Self-review notes
 
 - **Spec coverage:** new `claude-multi-bar` target (Task 4), LastLaunchedTracker
-  (Task 1), IconTinter.renderBadge (Task 2), ProfileManager.launch + tracker
-  injection + CLI refactor (Task 3), menu builder with alphabetical profile
-  items + colored dots (Task 5), status badge rendering (Task 6), create popover
+  (Task 1), IconTinter.renderBadge (Task 2), ProfileManager.launch + Launcher
+  seam + tracker injection + CLI refactor (Task 3), menu builder with
+  alphabetical profile items + colored dots + Claude-missing guard (Task 5),
+  status badge rendering with 18pt point size (Task 6), create popover
   with validation (Task 7), manual smoke test covering all GUI interactions
   (Task 8), docs (Task 9).
 - **TDD:** Tasks 1-3 are fully unit-testable (LastLaunchedTracker,
-  renderBadge dims, ProfileManager.launch records + throws). Tasks 4-7 are
+  renderBadge dims, ProfileManager.launch records + throws; Launcher spy
+  replaces real `open` so no GUI spawns during `swift test`). Tasks 4-7 are
   structural SwiftUI/AppKit code — build verification. Task 8 is manual-only.
 - **Centralization:** ProfileManager.launch(id:) is the single launch point
   for both CLI and bar app. LastLaunchedTracker is injected — tests point it
-  at temp files. CLI call sites (`makeManager` in tests, CLI.swift) updated.
+  at temp files. Launcher is also injected (default = real `open`, tests use
+  spy capturing the path). CLI call sites (`makeManager` in tests, CLI.swift)
+  updated.
 - **Menu freshness:** `menuWillOpen` rebuilds from `ProfileStore.load()` every
   time. No stale cache.
-- **Constructor change:** ProfileManager gains `tracker: LastLaunchedTracker` —
-  all existing callers updated (CLI.swift, ProfileManagerTests.makeManager).
+- **Constructor change:** ProfileManager gains `tracker: LastLaunchedTracker` +
+  `launcher: Launcher` — all existing callers updated (CLI.swift,
+  ProfileManagerTests.makeManager, AppDelegate). Default launcher value
+  means CLI doesn't need to pass it.
+- **Graceful Claude-missing:** AppDelegate uses `guard let` not `try!` — shows
+  disabled error menu item instead of crashing.
+- **Status icon sizing:** 44px bitmap rendered at 18pt point size — crisp on
+  retina displays, fits in menu bar.
 - **Deferred:** remove/migrate from menu bar, live-launch polling, preferences,
   login-item auto-launch, code-signing/notarization/.app packaging.
