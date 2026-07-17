@@ -6,6 +6,8 @@ enum CLI {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let store = ProfileStore(
             fileURL: URL(fileURLWithPath: "\(home)/.claude-multi/profiles.json"))
+        let tracker = LastLaunchedTracker(
+            fileURL: URL(fileURLWithPath: "\(home)/.claude-multi/last-launched"))
         let locator = ClaudeLocator()
 
         guard args.count >= 2 else { return usage() }
@@ -19,7 +21,8 @@ enum CLI {
             let mgr = ProfileManager(
                 store: store, builder: builder,
                 appsDir: "\(home)/Applications",
-                dataRoot: "\(home)/.claude-multi/data")
+                dataRoot: "\(home)/.claude-multi/data",
+                tracker: tracker)
 
             switch command {
             case "create":
@@ -32,11 +35,12 @@ enum CLI {
             case "launch":
                 guard let name = rest.first else { return usage() }
                 let id = Profile.slugify(name)
-                guard let p = try mgr.list().first(where: { $0.id == id }) else {
+                do {
+                    try mgr.launch(id: id)
+                } catch ProfileStoreError.notFound {
                     FileHandle.standardError.write(Data("No such profile: \(name)\n".utf8))
                     return 1
                 }
-                openApp(p.appPath)
             case "migrate":
                 let name = rest.first ?? "Main"
                 let color = flagValue(rest, "--color") ?? "#10B981"
@@ -66,14 +70,6 @@ enum CLI {
     private static func flagValue(_ args: [String], _ flag: String) -> String? {
         guard let i = args.firstIndex(of: flag), i + 1 < args.count else { return nil }
         return args[i + 1]
-    }
-
-    private static func openApp(_ path: String) {
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        proc.arguments = [path]
-        try? proc.run()
-        proc.waitUntilExit()
     }
 
     private static func usage() -> Int32 {

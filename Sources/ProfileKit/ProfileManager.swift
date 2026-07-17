@@ -6,17 +6,33 @@ public enum ProfileManagerError: Error, Equatable {
 }
 
 public final class ProfileManager {
+    public typealias Launcher = (String) throws -> Void
+
     private let store: ProfileStore
     private let builder: StubAppBuilder
     private let appsDir: String
     private let dataRoot: String
+    private let tracker: LastLaunchedTracker
+    private let launcher: Launcher
+
+    public static let defaultLauncher: Launcher = { path in
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        p.arguments = [path]
+        try p.run()
+        p.waitUntilExit()
+    }
 
     public init(store: ProfileStore, builder: StubAppBuilder,
-                appsDir: String, dataRoot: String) {
+                appsDir: String, dataRoot: String,
+                tracker: LastLaunchedTracker,
+                launcher: @escaping Launcher = ProfileManager.defaultLauncher) {
         self.store = store
         self.builder = builder
         self.appsDir = appsDir
         self.dataRoot = dataRoot
+        self.tracker = tracker
+        self.launcher = launcher
     }
 
     public func list() throws -> [Profile] { try store.load() }
@@ -55,6 +71,15 @@ public final class ProfileManager {
             try fm.copyItem(atPath: from, toPath: to)
         }
         return profile
+    }
+
+    public func launch(id: String) throws {
+        let profiles = try store.load()
+        guard let profile = profiles.first(where: { $0.id == id }) else {
+            throw ProfileStoreError.notFound(id)
+        }
+        try launcher(profile.appPath)
+        try tracker.record(id: id)
     }
 
     public func remove(id: String, deleteData: Bool) throws {

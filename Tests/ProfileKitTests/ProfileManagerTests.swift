@@ -2,16 +2,20 @@ import XCTest
 @testable import ProfileKit
 
 final class ProfileManagerTests: XCTestCase {
-    private func makeManager() throws -> (ProfileManager, URL) {
+    private func makeManager(launcher: ProfileManager.Launcher? = nil) throws -> (ProfileManager, URL) {
         let base = FileManager.default.temporaryDirectory
             .appendingPathComponent("cm-\(UUID().uuidString)")
         let store = ProfileStore(fileURL: base.appendingPathComponent("profiles.json"))
         let builder = StubAppBuilder(claudeBinaryPath: "/Applications/Claude.app/Contents/MacOS/Claude")
+        let tracker = LastLaunchedTracker(
+            fileURL: base.appendingPathComponent("last-launched"))
         let mgr = ProfileManager(
             store: store,
             builder: builder,
             appsDir: base.appendingPathComponent("Applications").path,
-            dataRoot: base.appendingPathComponent("data").path
+            dataRoot: base.appendingPathComponent("data").path,
+            tracker: tracker,
+            launcher: launcher ?? { _ in }
         )
         return (mgr, base)
     }
@@ -79,5 +83,32 @@ final class ProfileManagerTests: XCTestCase {
             }
             XCTAssertEqual(name, "Work!")
         }
+    }
+
+    func testLaunchThrowsForMissingProfile() throws {
+        let (mgr, _) = try makeManager()
+        XCTAssertThrowsError(try mgr.launch(id: "nonexistent"))
+    }
+
+    func testLaunchCallsLauncherAndRecordsLastLaunched() throws {
+        let (mgr, base) = try makeManager()
+        _ = try mgr.create(name: "Work", color: "#3B82F6")
+
+        var capturedPath: String?
+        let spyTracker = LastLaunchedTracker(fileURL: base.appendingPathComponent("spy-ll"))
+        let mgr2 = ProfileManager(
+            store: ProfileStore(fileURL: base.appendingPathComponent("spy-profiles.json")),
+            builder: StubAppBuilder(claudeBinaryPath: "/Applications/Claude.app/Contents/MacOS/Claude"),
+            appsDir: base.appendingPathComponent("Applications").path,
+            dataRoot: base.appendingPathComponent("data").path,
+            tracker: spyTracker,
+            launcher: { path in capturedPath = path }
+        )
+        _ = try mgr2.create(name: "Work", color: "#3B82F6")
+        try mgr2.launch(id: "work")
+
+        XCTAssertEqual(capturedPath, base.appendingPathComponent("Applications/Claude - Work.app").path)
+        let recorded = LastLaunchedTracker(fileURL: base.appendingPathComponent("spy-ll")).lastLaunchedId()
+        XCTAssertEqual(recorded, "work")
     }
 }
