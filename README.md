@@ -24,3 +24,6 @@ Profiles live in `~/.claude-multi/`; stub apps in `~/Applications/`.
 ## How it works
 Each profile is a tiny `.app` bundle whose launcher execs the real Claude binary
 with a per-profile `--user-data-dir`. No copy of Claude — survives Claude updates.
+
+Color-tinted per-profile icons and menu-bar integration are planned for a future
+release. For now each profile app uses the default application icon.

@@ -1,7 +1,7 @@
 # claude-multi — Design Spec
 
 Date: 2026-07-17
-Status: Approved (design), pre-implementation
+Status: Implemented, verified
 
 ## Goal
 
@@ -112,3 +112,22 @@ tricks or launch flags before proceeding. No further build until this passes.
 
 Deferred: menu-bar app, menu-bar color badge, Spotlight polish, icon tinting,
 notarization, licensing, cross-device sync.
+
+## Verification (2026-07-17)
+
+**Concurrency proof: PASS**
+
+Two profiles (Alpha, Beta) created and launched concurrently via stub .app bundles.
+
+- Alpha: PID 33272, `--user-data-dir=/Users/nhut.phan/.claude-multi/data/alpha`
+- Beta: PID 33305, `--user-data-dir=/Users/nhut.phan/.claude-multi/data/beta`
+- Both instances ran simultaneously with independent helper/GPU/network processes.
+- Both data directories populated independently (`ls` showed distinct contents).
+- Two dock icons present.
+- The distinct `CFBundleIdentifier` per profile (`com.claudemulti.alpha`, `com.claudemulti.beta`) prevents Electron's single-instance lock from blocking the second instance.
+
+**Test suite:** 16 tests, 0 failures (`swift build && swift test`).
+
+**Implementation commits:** 11 commits on `master` covering scaffold, Profile,
+ProfileStore, ClaudeLocator, StubAppBuilder, ProfileManager, CLI wiring,
+migrate command, README, data-dir quoting fix, empty-slug guard.
