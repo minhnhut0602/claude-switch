@@ -20,4 +20,14 @@ public struct ClaudeLocator {
         }
         throw ClaudeLocatorError.notFound
     }
+
+    public func iconPath() throws -> String {
+        for appPath in searchPaths {
+            let icon = appPath + "/Contents/Resources/electron.icns"
+            if FileManager.default.fileExists(atPath: icon) {
+                return icon
+            }
+        }
+        throw ClaudeLocatorError.notFound
+    }
 }
