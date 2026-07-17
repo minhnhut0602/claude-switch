@@ -14,7 +14,8 @@ enum CLI {
 
         do {
             let binary = try locator.binaryPath()
-            let builder = StubAppBuilder(claudeBinaryPath: binary)
+            let iconPath = try? locator.iconPath()
+            let builder = StubAppBuilder(claudeBinaryPath: binary, baseIconPath: iconPath)
             let mgr = ProfileManager(
                 store: store, builder: builder,
                 appsDir: "\(home)/Applications",
