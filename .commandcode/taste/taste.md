@@ -13,3 +13,6 @@
 - In implementation plans, clearly split work into: unit-testable (TDD) and manual-only verification steps. Flag manual steps explicitly in the plan. Confidence: 0.70
 - Write specs to docs/superpowers/specs/ and implementation plans to docs/superpowers/plans/. Confidence: 0.60
 
+# macos
+- Locally-built SwiftPM binaries are ad-hoc signed on Apple Silicon and carry no quarantine xattr, so `open` works without Gatekeeper prompts. The "right-click → Open" dance is only needed as a fallback if macOS actually complains. Confidence: 0.70
+
