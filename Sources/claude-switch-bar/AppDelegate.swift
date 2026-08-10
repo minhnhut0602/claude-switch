@@ -12,9 +12,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let store = ProfileStore(
-            fileURL: URL(fileURLWithPath: "\(home)/.claude-multi/profiles.json"))
+            fileURL: URL(fileURLWithPath: "\(home)/.claude-switch/profiles.json"))
         tracker = LastLaunchedTracker(
-            fileURL: URL(fileURLWithPath: "\(home)/.claude-multi/last-launched"))
+            fileURL: URL(fileURLWithPath: "\(home)/.claude-switch/last-launched"))
         let locator = ClaudeLocator()
 
         if let binary = try? locator.binaryPath() {
@@ -23,7 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             mgr = ProfileManager(
                 store: store, builder: builder,
                 appsDir: "\(home)/Applications",
-                dataRoot: "\(home)/.claude-multi/data",
+                dataRoot: "\(home)/.claude-switch/data",
                 tracker: tracker)
             claudeMissing = false
         } else {
@@ -56,7 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: - Menu builder
 
     private func buildMenu(_ menu: NSMenu) {
-        let header = NSMenuItem(title: "Claude Multi", action: nil, keyEquivalent: "")
+        let header = NSMenuItem(title: "Claude Switch", action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
 

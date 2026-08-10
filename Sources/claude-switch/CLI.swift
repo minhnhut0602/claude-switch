@@ -5,9 +5,9 @@ enum CLI {
     static func run(_ args: [String]) -> Int32 {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let store = ProfileStore(
-            fileURL: URL(fileURLWithPath: "\(home)/.claude-multi/profiles.json"))
+            fileURL: URL(fileURLWithPath: "\(home)/.claude-switch/profiles.json"))
         let tracker = LastLaunchedTracker(
-            fileURL: URL(fileURLWithPath: "\(home)/.claude-multi/last-launched"))
+            fileURL: URL(fileURLWithPath: "\(home)/.claude-switch/last-launched"))
         let locator = ClaudeLocator()
 
         guard args.count >= 2 else { return usage() }
@@ -21,7 +21,7 @@ enum CLI {
             let mgr = ProfileManager(
                 store: store, builder: builder,
                 appsDir: "\(home)/Applications",
-                dataRoot: "\(home)/.claude-multi/data",
+                dataRoot: "\(home)/.claude-switch/data",
                 tracker: tracker)
 
             switch command {
@@ -74,7 +74,7 @@ enum CLI {
 
     private static func usage() -> Int32 {
         print("""
-        claude-multi <command>
+        claude-switch <command>
           create <name> [--color #RRGGBB]
           list
           launch <name>

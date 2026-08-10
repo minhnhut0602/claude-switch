@@ -2,16 +2,16 @@
 import PackageDescription
 
 let package = Package(
-    name: "claude-multi",
+    name: "claude-switch",
     platforms: [.macOS(.v12)],
     targets: [
         .target(name: "ProfileKit"),
         .executableTarget(
-            name: "claude-multi",
+            name: "claude-switch",
             dependencies: ["ProfileKit"]
         ),
         .executableTarget(
-            name: "claude-multi-bar",
+            name: "claude-switch-bar",
             dependencies: ["ProfileKit"]
         ),
         .testTarget(
