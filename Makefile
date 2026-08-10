@@ -1,4 +1,4 @@
-.PHONY: build install uninstall
+.PHONY: build install uninstall dmg
 
 BIN_DIR := $(HOME)/bin
 APP_DIR := $(HOME)/Applications
@@ -8,6 +8,8 @@ RELEASE_DIR := .build/release
 
 CLI_BINARY := $(RELEASE_DIR)/claude-multi
 BAR_BINARY := $(RELEASE_DIR)/claude-multi-bar
+
+CLAUDE_ICNS := /Applications/Claude.app/Contents/Resources/electron.icns
 
 build:
 	swift build -c release
@@ -23,6 +25,13 @@ install: build
 	mkdir -p "$(APP_BUNDLE)/Contents/MacOS"
 	cp "$(BAR_BINARY)" "$(APP_BUNDLE)/Contents/MacOS/claude-multi-bar"
 	chmod +x "$(APP_BUNDLE)/Contents/MacOS/claude-multi-bar"
+	mkdir -p "$(APP_BUNDLE)/Contents/Resources"
+	@if [ -f "$(CLAUDE_ICNS)" ]; then \
+		cp "$(CLAUDE_ICNS)" "$(APP_BUNDLE)/Contents/Resources/AppIcon.icns"; \
+		echo "  ✓ App icon → Resources/AppIcon.icns"; \
+	else \
+		echo "  ! Claude.app icon not found at $(CLAUDE_ICNS) — app will have no icon"; \
+	fi
 	@echo '<?xml version="1.0" encoding="UTF-8"?>' > "$(APP_BUNDLE)/Contents/Info.plist"
 	@echo '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' >> "$(APP_BUNDLE)/Contents/Info.plist"
 	@echo '<plist version="1.0">' >> "$(APP_BUNDLE)/Contents/Info.plist"
@@ -35,6 +44,8 @@ install: build
 	@echo '    <string>com.claudemulti.bar</string>' >> "$(APP_BUNDLE)/Contents/Info.plist"
 	@echo '    <key>CFBundleExecutable</key>' >> "$(APP_BUNDLE)/Contents/Info.plist"
 	@echo '    <string>claude-multi-bar</string>' >> "$(APP_BUNDLE)/Contents/Info.plist"
+	@echo '    <key>CFBundleIconFile</key>' >> "$(APP_BUNDLE)/Contents/Info.plist"
+	@echo '    <string>AppIcon</string>' >> "$(APP_BUNDLE)/Contents/Info.plist"
 	@echo '    <key>CFBundlePackageType</key>' >> "$(APP_BUNDLE)/Contents/Info.plist"
 	@echo '    <string>APPL</string>' >> "$(APP_BUNDLE)/Contents/Info.plist"
 	@echo '    <key>CFBundleShortVersionString</key>' >> "$(APP_BUNDLE)/Contents/Info.plist"
@@ -60,6 +71,24 @@ install: build
 	@echo "──────────────────────────────────────────────"
 	@echo ""
 	@command -v claude-multi >/dev/null 2>&1 && echo "  ✓ claude-multi is on PATH" || echo "  ! ~/bin is not on your PATH — add 'export PATH=\"\$$HOME/bin:\$$PATH\"' to your shell config"
+
+DMG_NAME := Claude-Multi-Bar
+DMG_STAGE := .build/dmg
+DMG_OUT := .build/$(DMG_NAME).dmg
+
+dmg: install
+	@echo "→ Building DMG…"
+	rm -rf "$(DMG_STAGE)" "$(DMG_OUT)"
+	mkdir -p "$(DMG_STAGE)"
+	cp -R "$(APP_BUNDLE)" "$(DMG_STAGE)/"
+	ln -s /Applications "$(DMG_STAGE)/Applications"
+	hdiutil create \
+		-volname "$(APP_NAME)" \
+		-srcfolder "$(DMG_STAGE)" \
+		-ov -format UDZO \
+		"$(DMG_OUT)"
+	rm -rf "$(DMG_STAGE)"
+	@echo "  ✓ DMG → $(DMG_OUT)"
 
 uninstall:
 	@echo "→ Removing CLI binary…"
