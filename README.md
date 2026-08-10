@@ -10,7 +10,7 @@ Mac app (own dock icon + data directory) that launches Claude with its own
 ## Requirements
 - macOS 12+
 - Claude Desktop installed at `/Applications/Claude.app`
-- Swift toolchain
+- Swift toolchain (Xcode or Command Line Tools)
 
 ## Install
 
@@ -19,10 +19,27 @@ Mac app (own dock icon + data directory) that launches Claude with its own
 This builds a release binary, installs `claude-switch` to `~/bin/`, and creates
 a menu-bar app at `~/Applications/Claude Switch Bar.app`.
 
-Add to Login Items (System Settings > General > Login Items & Extensions) so
-the menu bar app starts automatically. SwiftPM ad-hoc-signs on Apple Silicon,
-so `open` normally works without Gatekeeper prompts — if macOS blocks it,
-right-click the app → Open (once).
+If `~/bin` is not on your `PATH`, add it so the CLI runs from any terminal:
+
+    echo 'export PATH="$HOME/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
+
+Add the menu-bar app to Login Items so it starts automatically:
+System Settings > General > Login Items & Extensions > drag in
+`~/Applications/Claude Switch Bar.app`.
+
+SwiftPM ad-hoc-signs on Apple Silicon, so `open` normally works without
+Gatekeeper prompts — if macOS blocks it, right-click the app → Open (once).
+
+## Quick start
+
+1. `make install`
+2. Launch the menu-bar app: `open ~/Applications/"Claude Switch Bar.app"`
+3. Click the menu-bar icon → **+ New Profile…** → enter a name (e.g. `Work`),
+   pick a color, **Create**. A new `Claude - Work.app` appears in `~/Applications`.
+4. Click the profile in the menu (or open its app from Launchpad) to launch
+   Claude with that profile's isolated data.
+5. Repeat for each identity (Personal, Work, …). Each gets its own dock icon,
+   badge color, and `--user-data-dir` — fully separate logins and history.
 
 ## Uninstall
 
@@ -50,9 +67,17 @@ corner badge (the profile color) and the profile's initial.
 ## Menu bar app
 
 The companion menu-bar app (`~/Applications/Claude Switch Bar.app`) shows the
-last-launched profile as a colored letter badge in the menu bar. Open the menu
-to launch profiles, create new ones, or quit. Alphabetical profile list with
-colored dots.
+last-launched profile as a colored letter badge in the menu bar.
+
+Click the badge to open the menu:
+- **Profiles** — alphabetical list with colored dots. Click one to launch it;
+  the badge updates to that profile's color/letter.
+- **+ New Profile…** — opens a small window (anchored under the icon) to enter
+  a name and color, then **Create**. Builds the stub app on the spot.
+- **Quit** — quits the menu-bar app (does not close running Claude profiles).
+
+The CLI and menu-bar app share the same `~/.claude-switch/profiles.json`, so
+profiles created either way show up in both.
 
 ## Migrating from an older install
 
