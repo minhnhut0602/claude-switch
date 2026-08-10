@@ -54,6 +54,17 @@ last-launched profile as a colored letter badge in the menu bar. Open the menu
 to launch profiles, create new ones, or quit. Alphabetical profile list with
 colored dots.
 
+## Migrating from an older install
+
+Older builds stored data in `~/.claude-multi/` and baked that path into each
+profile stub app. If you're upgrading, repoint everything at `~/.claude-switch/`:
+
+    make migrate-datadir
+
+Moves the data dir (if the new one doesn't exist yet), then rewrites the
+`--user-data-dir` path in every profile stub app and in `profiles.json`.
+Idempotent. Quit and relaunch any open profile apps afterward.
+
 ## Build from source
 
     swift build -c release

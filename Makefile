@@ -1,10 +1,13 @@
-.PHONY: build install uninstall dmg
+.PHONY: build install uninstall dmg migrate-datadir
 
 BIN_DIR := $(HOME)/bin
 APP_DIR := $(HOME)/Applications
 APP_NAME := Claude Switch Bar
 APP_BUNDLE := $(APP_DIR)/$(APP_NAME).app
 RELEASE_DIR := .build/release
+
+OLD_DATA := $(HOME)/.claude-multi
+DATA_DIR := $(HOME)/.claude-switch
 
 CLI_BINARY := $(RELEASE_DIR)/claude-switch
 BAR_BINARY := $(RELEASE_DIR)/claude-switch-bar
@@ -106,3 +109,36 @@ uninstall:
 	fi
 	@echo ""
 	@echo "Uninstall complete."
+
+# Repoint an install that used the old ~/.claude-multi data dir (pre-rename) at
+# ~/.claude-switch. Moves the data dir if needed, then rewrites the hardcoded
+# --user-data-dir path in every profile stub app and in profiles.json.
+# Idempotent: safe to run repeatedly.
+migrate-datadir:
+	@echo "→ Migrating data dir to $(DATA_DIR)…"
+	@if [ -d "$(OLD_DATA)" ] && [ ! -d "$(DATA_DIR)" ]; then \
+		mv "$(OLD_DATA)" "$(DATA_DIR)"; \
+		echo "  ✓ Moved $(OLD_DATA) → $(DATA_DIR)"; \
+	elif [ -d "$(OLD_DATA)" ] && [ -d "$(DATA_DIR)" ]; then \
+		echo "  ! Both $(OLD_DATA) and $(DATA_DIR) exist — leaving both in place."; \
+		echo "    Merge manually if needed; this target will only repoint paths."; \
+	else \
+		echo "  ✓ No $(OLD_DATA) to move."; \
+	fi
+	@echo "→ Repointing profile stub apps…"
+	@found=0; for app in "$(APP_DIR)"/Claude\ -\ *.app; do \
+		launcher="$$app/Contents/MacOS/launcher"; \
+		if [ -f "$$launcher" ]; then \
+			sed -i '' 's|/\.claude-multi/|/.claude-switch/|g' "$$launcher"; \
+			echo "  ✓ $$app"; found=1; \
+		fi; \
+	done; [ "$$found" = 0 ] && echo "  ✓ No profile stub apps found." || true
+	@echo "→ Repointing profiles.json…"
+	@if [ -f "$(DATA_DIR)/profiles.json" ]; then \
+		sed -i '' 's|\.claude-multi/|.claude-switch/|g' "$(DATA_DIR)/profiles.json"; \
+		echo "  ✓ $(DATA_DIR)/profiles.json"; \
+	else \
+		echo "  ✓ No profiles.json found."; \
+	fi
+	@echo ""
+	@echo "Migration complete. Quit and relaunch any open profile apps."
