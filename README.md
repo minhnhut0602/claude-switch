@@ -97,3 +97,4 @@ Idempotent. Quit and relaunch any open profile apps afterward.
     swift run claude-switch-bar &
 
 All logic lives in `ProfileKit` — a library target shared by both executables.
+
