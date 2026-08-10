@@ -2,12 +2,12 @@ import AppKit
 import SwiftUI
 import ProfileKit
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
     private var statusItem: NSStatusItem!
     private var mgr: ProfileManager?
     private var tracker: LastLaunchedTracker!
     private var claudeMissing: Bool = false
-    private var popover: NSPopover?
+    private var createWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
@@ -113,27 +113,64 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openCreateDialog() {
         guard let mgr = mgr else { return }
-        if popover == nil {
-            popover = NSPopover()
-            popover?.behavior = .transient
+
+        // If already open, just focus it.
+        if let existing = createWindow {
+            NSApp.activate(ignoringOtherApps: true)
+            existing.makeKeyAndOrderFront(nil)
+            return
         }
+
         let view = CreateProfileView(
             mgr: mgr,
             onCreated: { [weak self] in
-                self?.popover?.close()
-                self?.popover = nil
+                self?.closeCreateWindow()
                 if let button = self?.statusItem?.button {
                     button.image = self?.statusBadgeIcon()
                 }
             },
             onCancel: { [weak self] in
-                self?.popover?.close()
-                self?.popover = nil
+                self?.closeCreateWindow()
             }
         )
-        popover?.contentViewController = NSHostingController(rootView: view)
-        if let button = statusItem?.button {
-            popover?.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+
+        let host = NSHostingController(rootView: view)
+        let window = NSWindow(contentViewController: host)
+        window.styleMask = [.titled, .closable]
+        window.title = "New Profile"
+        window.isReleasedWhenClosed = false
+        window.level = .floating
+        window.delegate = self
+
+        // Anchor near the status button: top-right under the menu bar icon.
+        if let button = statusItem?.button,
+           let buttonWindow = button.window {
+            let buttonScreenRect = buttonWindow.convertToScreen(
+                button.convert(button.bounds, to: nil))
+            window.layoutIfNeeded()
+            let size = window.frame.size
+            let originX = buttonScreenRect.midX - size.width / 2
+            let originY = buttonScreenRect.minY - size.height - 4
+            window.setFrameOrigin(NSPoint(x: originX, y: originY))
+        } else {
+            window.center()
+        }
+
+        createWindow = window
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    private func closeCreateWindow() {
+        createWindow?.close()
+        createWindow = nil
+    }
+
+    // MARK: - NSWindowDelegate
+
+    func windowWillClose(_ notification: Notification) {
+        if (notification.object as? NSWindow) === createWindow {
+            createWindow = nil
         }
     }
 

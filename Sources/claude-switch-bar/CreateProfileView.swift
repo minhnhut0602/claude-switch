@@ -21,8 +21,6 @@ struct CreateProfileView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("New Profile").font(.headline)
-
             HStack {
                 TextField("Name", text: $name)
                     .textFieldStyle(.roundedBorder)
