@@ -1,8 +1,11 @@
-# claude-multi
+# claude-switch
 
 Run multiple isolated Claude Desktop profiles on macOS. Each profile is a real
 Mac app (own dock icon + data directory) that launches Claude with its own
 `--user-data-dir`.
+
+> Unofficial. Not affiliated with, endorsed by, or sponsored by Anthropic.
+> "Claude" is a trademark of Anthropic. The CLI binary is named `claude-multi`.
 
 ## Requirements
 - macOS 12+
