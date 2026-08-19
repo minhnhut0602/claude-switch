@@ -52,6 +52,8 @@ Removes the installed binary and the menu-bar app. Profile data at
     claude-switch create Work --color '#3B82F6'
     claude-switch list
     claude-switch launch Work
+    claude-switch edit Work --color '#EF4444'   # recolor + regen icon
+    claude-switch rename Work Job                # rename (moves data + rebuilds app)
     claude-switch migrate Main            # seed from existing Claude data (copy)
     claude-switch remove Work [--delete-data]
 

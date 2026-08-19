@@ -37,4 +37,20 @@ final class ProfileStoreTests: XCTestCase {
         try store.remove(id: "work")
         XCTAssertEqual(try store.load(), [])
     }
+
+    func testUpdateReplacesProfileById() throws {
+        let (store, _) = try tempStore()
+        let p = Profile(id: "work", name: "Work", color: "#3B82F6", dataDir: "d", appPath: "a")
+        try store.add(p)
+        var updated = p
+        updated.color = "#000000"
+        try store.update(updated)
+        XCTAssertEqual(try store.load(), [updated])
+    }
+
+    func testUpdateThrowsNotFound() throws {
+        let (store, _) = try tempStore()
+        let p = Profile(id: "work", name: "Work", color: "#3B82F6", dataDir: "d", appPath: "a")
+        XCTAssertThrowsError(try store.update(p))
+    }
 }

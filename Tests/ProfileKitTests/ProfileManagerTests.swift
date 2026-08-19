@@ -85,6 +85,94 @@ final class ProfileManagerTests: XCTestCase {
         }
     }
 
+    func testSetColorPersistsAndRebuildsBundle() throws {
+        let (mgr, _) = try makeManager()
+        _ = try mgr.create(name: "Work", color: "#3B82F6")
+        let updated = try mgr.setColor(id: "work", color: "#000000")
+        XCTAssertEqual(updated.color, "#000000")
+        XCTAssertEqual(try mgr.list().first?.color, "#000000")
+        XCTAssertTrue(FileManager.default.fileExists(
+            atPath: updated.appPath + "/Contents/MacOS/launcher"))
+    }
+
+    func testSetColorThrowsForMissingProfile() throws {
+        let (mgr, _) = try makeManager()
+        XCTAssertThrowsError(try mgr.setColor(id: "nope", color: "#000000"))
+    }
+
+    func testRenameMovesDataAndUpdatesStoreAndBundle() throws {
+        let (mgr, _) = try makeManager()
+        let old = try mgr.create(name: "Work", color: "#3B82F6")
+        try "token".write(toFile: old.dataDir + "/session",
+                          atomically: true, encoding: .utf8)
+
+        let new = try mgr.rename(id: "work", to: "Job")
+
+        XCTAssertEqual(new.id, "job")
+        XCTAssertEqual(new.name, "Job")
+        // Data moved to new dir.
+        XCTAssertTrue(FileManager.default.fileExists(atPath: new.dataDir + "/session"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: old.dataDir))
+        // Old bundle gone, new bundle built.
+        XCTAssertFalse(FileManager.default.fileExists(atPath: old.appPath))
+        XCTAssertTrue(FileManager.default.fileExists(
+            atPath: new.appPath + "/Contents/MacOS/launcher"))
+        // Store reflects new id only.
+        XCTAssertEqual(try mgr.list().map(\.id), ["job"])
+    }
+
+    func testRenameUpdatesLastLaunchedPointer() throws {
+        let (mgr, _) = try makeManager()
+        _ = try mgr.create(name: "Work", color: "#3B82F6")
+        try mgr.launch(id: "work")
+        _ = try mgr.rename(id: "work", to: "Job")
+        // Relaunch by new id must work.
+        XCTAssertNoThrow(try mgr.launch(id: "job"))
+    }
+
+    func testRenameThrowsForMissingProfile() throws {
+        let (mgr, _) = try makeManager()
+        XCTAssertThrowsError(try mgr.rename(id: "nope", to: "Job"))
+    }
+
+    func testRenameThrowsOnSlugCollision() throws {
+        let (mgr, _) = try makeManager()
+        _ = try mgr.create(name: "Work", color: "#3B82F6")
+        _ = try mgr.create(name: "Job", color: "#10B981")
+        XCTAssertThrowsError(try mgr.rename(id: "work", to: "Job")) { error in
+            guard case ProfileManagerError.duplicateName = error else {
+                XCTFail("Expected duplicateName, got \(error)")
+                return
+            }
+        }
+    }
+
+    func testRenameThrowsInvalidNameWhenSlugEmpty() throws {
+        let (mgr, _) = try makeManager()
+        _ = try mgr.create(name: "Work", color: "#3B82F6")
+        XCTAssertThrowsError(try mgr.rename(id: "work", to: "!!!")) { error in
+            guard case ProfileManagerError.invalidName = error else {
+                XCTFail("Expected invalidName, got \(error)")
+                return
+            }
+        }
+    }
+
+    func testRenameSameSlugRelabelsWithoutDataMove() throws {
+        let (mgr, _) = try makeManager()
+        let old = try mgr.create(name: "work", color: "#3B82F6")
+        try "token".write(toFile: old.dataDir + "/session",
+                          atomically: true, encoding: .utf8)
+        // "Work" slugifies to same id "work".
+        let new = try mgr.rename(id: "work", to: "Work")
+        XCTAssertEqual(new.id, "work")
+        XCTAssertEqual(new.name, "Work")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: new.dataDir + "/session"))
+        XCTAssertTrue(FileManager.default.fileExists(
+            atPath: new.appPath + "/Contents/MacOS/launcher"))
+        XCTAssertEqual(try mgr.list().map(\.id), ["work"])
+    }
+
     func testLaunchThrowsForMissingProfile() throws {
         let (mgr, _) = try makeManager()
         XCTAssertThrowsError(try mgr.launch(id: "nonexistent"))

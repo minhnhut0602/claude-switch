@@ -49,6 +49,26 @@ enum CLI {
                     ?? "\(home)/Library/Application Support/Claude"
                 let p = try mgr.migrate(name: name, color: color, from: source)
                 print("Migrated into \(p.name) (\(p.dataDir))")
+            case "edit":
+                guard let name = rest.first, let color = flagValue(rest, "--color") else {
+                    return usage()
+                }
+                do {
+                    let p = try mgr.setColor(id: Profile.slugify(name), color: color)
+                    print("Updated \(p.name) color -> \(p.color)")
+                } catch ProfileStoreError.notFound {
+                    FileHandle.standardError.write(Data("No such profile: \(name)\n".utf8))
+                    return 1
+                }
+            case "rename":
+                guard rest.count >= 2 else { return usage() }
+                do {
+                    let p = try mgr.rename(id: Profile.slugify(rest[0]), to: rest[1])
+                    print("Renamed \(rest[0]) -> \(p.name)")
+                } catch ProfileStoreError.notFound {
+                    FileHandle.standardError.write(Data("No such profile: \(rest[0])\n".utf8))
+                    return 1
+                }
             case "remove":
                 guard let name = rest.first else { return usage() }
                 let deleteData = rest.contains("--delete-data")
@@ -78,6 +98,8 @@ enum CLI {
           create <name> [--color #RRGGBB]
           list
           launch <name>
+          edit <name> --color #RRGGBB
+          rename <old-name> <new-name>
           migrate [name] [--from <dir>] [--color #RRGGBB]
           remove <name> [--delete-data]
         """)

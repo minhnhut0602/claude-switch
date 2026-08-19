@@ -38,6 +38,15 @@ public final class ProfileStore {
         try save(profiles)
     }
 
+    public func update(_ profile: Profile) throws {
+        var profiles = try load()
+        guard let idx = profiles.firstIndex(where: { $0.id == profile.id }) else {
+            throw ProfileStoreError.notFound(profile.id)
+        }
+        profiles[idx] = profile
+        try save(profiles)
+    }
+
     public func remove(id: String) throws {
         var profiles = try load()
         guard profiles.contains(where: { $0.id == id }) else {

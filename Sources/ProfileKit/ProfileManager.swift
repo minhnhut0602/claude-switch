@@ -72,6 +72,62 @@ public final class ProfileManager {
         return profile
     }
 
+    @discardableResult
+    public func setColor(id: String, color: String) throws -> Profile {
+        var profiles = try store.load()
+        guard let profile = profiles.first(where: { $0.id == id }) else {
+            throw ProfileStoreError.notFound(id)
+        }
+        var updated = profile
+        updated.color = color
+        try builder.build(profile: updated)
+        try store.update(updated)
+        return updated
+    }
+
+    @discardableResult
+    public func rename(id oldID: String, to newName: String) throws -> Profile {
+        let profiles = try store.load()
+        guard let old = profiles.first(where: { $0.id == oldID }) else {
+            throw ProfileStoreError.notFound(oldID)
+        }
+        let newID = Profile.slugify(newName)
+        if newID.isEmpty {
+            throw ProfileManagerError.invalidName(newName)
+        }
+        if newID != oldID, profiles.contains(where: { $0.id == newID }) {
+            throw ProfileManagerError.duplicateName(newName)
+        }
+
+        let fm = FileManager.default
+        let newDataDir = "\(dataRoot)/\(newID)"
+        if newID != oldID {
+            if fm.fileExists(atPath: newDataDir) {
+                try fm.removeItem(atPath: newDataDir)
+            }
+            if fm.fileExists(atPath: old.dataDir) {
+                try fm.moveItem(atPath: old.dataDir, toPath: newDataDir)
+            }
+        }
+        let newProfile = Profile(
+            id: newID, name: newName, color: old.color,
+            dataDir: newDataDir,
+            appPath: "\(appsDir)/Claude - \(newName).app")
+
+        if fm.fileExists(atPath: old.appPath) {
+            try fm.removeItem(atPath: old.appPath)
+        }
+        try builder.build(profile: newProfile)
+
+        try store.remove(id: oldID)
+        try store.add(newProfile)
+
+        if tracker.lastLaunchedId() == oldID {
+            try tracker.record(id: newID)
+        }
+        return newProfile
+    }
+
     public func launch(id: String) throws {
         let profiles = try store.load()
         guard let profile = profiles.first(where: { $0.id == id }) else {
