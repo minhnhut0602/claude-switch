@@ -83,6 +83,10 @@ Quit a profile before renaming it or removing it with `--delete-data`. Quote
 names that contain spaces. `rename` and `migrate` never overwrite data kept by an
 earlier `remove`; move or delete it first.
 
+Quit the Claude app you copy from before running `migrate`, and run it from
+Terminal rather than from inside Claude. If the copy fails, no profile is created
+and you can run it again.
+
 Profiles live in `~/.claude-switch/`; stub apps in `~/Applications/`.
 
 ## How it works

@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 
 public struct StubAppBuilder {
-    private let claudeBinaryPath: String
+    let claudeBinaryPath: String
     private let baseIconPath: String?
 
     public init(claudeBinaryPath: String, baseIconPath: String? = nil) {

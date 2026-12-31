@@ -54,9 +54,7 @@ enum CLI {
             case "migrate":
                 let name = rest.first ?? "Main"
                 let color = flagValue(rest, "--color") ?? "#10B981"
-                let home = FileManager.default.homeDirectoryForCurrentUser.path
-                let source = flagValue(rest, "--from")
-                    ?? "\(home)/Library/Application Support/Claude"
+                let source = flagValue(rest, "--from") ?? ProfileManager.defaultClaudeDataDir
                 let p = try mgr.migrate(name: name, color: color, from: source)
                 print("Migrated into \(p.name) (\(p.dataDir))")
             case "edit":

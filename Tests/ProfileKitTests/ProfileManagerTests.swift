@@ -94,6 +94,75 @@ final class ProfileManagerTests: XCTestCase {
         XCTAssertEqual(try mgr.list(), [])
     }
 
+    func testMigrateLeavesNothingBehindWhenCopyFails() throws {
+        let (mgr, base) = try makeManager()
+        let fm = FileManager.default
+        let src = base.appendingPathComponent("SourceClaude")
+        try fm.createDirectory(at: src, withIntermediateDirectories: true)
+        let locked = src.appendingPathComponent("locked")
+        try "x".write(to: locked, atomically: true, encoding: .utf8)
+        try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+
+        XCTAssertThrowsError(try mgr.migrate(name: "Main", color: "#10B981", from: src.path))
+
+        XCTAssertEqual(try mgr.list(), [])
+        let left = try? fm.contentsOfDirectory(atPath: base.appendingPathComponent("data").path)
+        XCTAssertEqual(left ?? [], [])
+        // Works once the cause is fixed, with no cleanup by hand.
+        try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: locked.path)
+        XCTAssertNoThrow(try mgr.migrate(name: "Main", color: "#10B981", from: src.path))
+    }
+
+    func testMigrateCopiesThroughSymlinkedSource() throws {
+        let (mgr, base) = try makeManager()
+        let fm = FileManager.default
+        let real = base.appendingPathComponent("Real")
+        try fm.createDirectory(at: real, withIntermediateDirectories: true)
+        try "token".write(to: real.appendingPathComponent("session"), atomically: true, encoding: .utf8)
+        let link = base.appendingPathComponent("Link")
+        try fm.createSymbolicLink(at: link, withDestinationURL: real)
+
+        let p = try mgr.migrate(name: "Main", color: "#10B981", from: link.path)
+
+        XCTAssertNil(try? fm.destinationOfSymbolicLink(atPath: p.dataDir))
+        XCTAssertTrue(fm.fileExists(atPath: p.dataDir + "/session"))
+    }
+
+    func testMigrateRefusesWhileSourceIsInUse() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("cm-\(UUID().uuidString)")
+        let regular = base.appendingPathComponent("Regular").path
+        let custom = base.appendingPathComponent("Custom").path
+        for dir in [regular, custom] {
+            try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        }
+        let binary = base.appendingPathComponent("Claude").path
+        let mgr = ProfileManager(
+            store: ProfileStore(fileURL: base.appendingPathComponent("profiles.json")),
+            builder: StubAppBuilder(claudeBinaryPath: binary),
+            appsDir: base.appendingPathComponent("Applications").path,
+            dataRoot: base.appendingPathComponent("data").path,
+            tracker: LastLaunchedTracker(fileURL: base.appendingPathComponent("last-launched")),
+            claudeDataDir: regular,
+            launcher: { _ in })
+
+        // The regular app runs without --user-data-dir.
+        let app = try startProcess(named: binary, arguments: [])
+        XCTAssertThrowsError(try mgr.migrate(name: "A", color: "#10B981", from: regular + "/")) {
+            XCTAssertEqual($0 as? ProfileManagerError, .sourceInUse(regular + "/"))
+        }
+        XCTAssertNoThrow(try mgr.migrate(name: "B", color: "#10B981", from: custom))
+        app.terminate()
+        app.waitUntilExit()
+
+        let profile = try startProcess(named: binary, arguments: ["--user-data-dir=\(custom)"])
+        defer { profile.terminate() }
+        XCTAssertThrowsError(try mgr.migrate(name: "C", color: "#10B981", from: custom)) {
+            XCTAssertEqual($0 as? ProfileManagerError, .sourceInUse(custom))
+        }
+        XCTAssertNoThrow(try mgr.migrate(name: "D", color: "#10B981", from: regular))
+        XCTAssertEqual(try mgr.list().map(\.name), ["B", "D"])
+    }
+
     func testRemoveWithDataRefusesWhileProfileIsRunning() throws {
         let (mgr, _) = try makeManager()
         let work = try mgr.create(name: "Work", color: "#3B82F6")
@@ -353,6 +422,19 @@ final class ProfileManagerTests: XCTestCase {
         proc.arguments = ["-c", "read _", "sh", "--user-data-dir=\(dir)", "--other"]
         proc.standardInput = Pipe()
         try proc.run()
+        return proc
+    }
+
+    /// A real process that `ps` lists under `name`.
+    private func startProcess(named name: String, arguments: [String]) throws -> Process {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/bin/bash")
+        proc.arguments = ["-c", #"exec -a "$0" /bin/bash -c 'echo; read _' sh "$@""#, name] + arguments
+        proc.standardInput = Pipe()
+        let ready = Pipe()
+        proc.standardOutput = ready
+        try proc.run()
+        _ = ready.fileHandleForReading.readData(ofLength: 1)
         return proc
     }
 

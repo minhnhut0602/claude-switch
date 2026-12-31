@@ -7,6 +7,7 @@ public enum ProfileManagerError: Error, Equatable {
     case dataDirExists(String)
     case profileRunning(String)
     case sourceNotFound(String)
+    case sourceInUse(String)
 }
 
 extension ProfileManagerError: LocalizedError, CustomStringConvertible {
@@ -22,6 +23,8 @@ extension ProfileManagerError: LocalizedError, CustomStringConvertible {
             return "\(name) is running; quit it first"
         case .sourceNotFound(let path):
             return "no folder to migrate from at \(path)"
+        case .sourceInUse(let path):
+            return "the Claude app using \(path) is running; quit it first"
         }
     }
 
@@ -35,22 +38,29 @@ public final class ProfileManager {
         try OpenCommand.run([path])
     }
 
+    /// Where the regular Claude app keeps its data.
+    public static let defaultClaudeDataDir =
+        FileManager.default.homeDirectoryForCurrentUser.path + "/Library/Application Support/Claude"
+
     private let store: ProfileStore
     private let builder: StubAppBuilder
     private let appsDir: String
     private let dataRoot: String
     private let tracker: LastLaunchedTracker
+    private let claudeDataDir: String
     private let launcher: Launcher
 
     public init(store: ProfileStore, builder: StubAppBuilder,
                 appsDir: String, dataRoot: String,
                 tracker: LastLaunchedTracker,
+                claudeDataDir: String = ProfileManager.defaultClaudeDataDir,
                 launcher: @escaping Launcher = ProfileManager.defaultLauncher) {
         self.store = store
         self.builder = builder
         self.appsDir = appsDir
         self.dataRoot = dataRoot
         self.tracker = tracker
+        self.claudeDataDir = claudeDataDir
         self.launcher = launcher
     }
 
@@ -74,7 +84,8 @@ public final class ProfileManager {
         return profile
     }
 
-    /// Creates a profile from a copy of `sourcePath`. Never overwrites existing data.
+    /// Creates a profile from a copy of `sourcePath`. Never overwrites existing data,
+    /// and leaves no profile behind if it fails.
     @discardableResult
     public func migrate(name: String, color: String, from sourcePath: String) throws -> Profile {
         let fm = FileManager.default
@@ -83,6 +94,7 @@ public final class ProfileManager {
             throw ProfileManagerError.sourceNotFound(sourcePath)
         }
         let id = try Self.validatedID(for: name)
+        _ = try NSColor(hexString: color)
         if try store.load().contains(where: { $0.id == id }) {
             throw ProfileManagerError.duplicateName(name)
         }
@@ -91,15 +103,38 @@ public final class ProfileManager {
         if fm.fileExists(atPath: dataDir) {
             throw ProfileManagerError.dataDirExists(dataDir)
         }
-
-        let profile = try create(name: name, color: color)
-        let items = try fm.contentsOfDirectory(atPath: sourcePath)
-        for item in items {
-            let from = sourcePath + "/" + item
-            let to = profile.dataDir + "/" + item
-            try fm.copyItem(atPath: from, toPath: to)
+        // Copying databases while Claude writes to them can corrupt the copy.
+        if try isSourceInUse(sourcePath) {
+            throw ProfileManagerError.sourceInUse(sourcePath)
         }
-        return profile
+
+        // Copy under a temporary name, so an interrupted copy never looks like a profile.
+        try fm.createDirectory(atPath: dataRoot, withIntermediateDirectories: true)
+        let staged = "\(dataRoot)/.migrating-\(UUID().uuidString)"
+        do {
+            try fm.copyItem(atPath: Self.resolved(sourcePath), toPath: staged)
+            try fm.moveItem(atPath: staged, toPath: dataDir)
+        } catch {
+            try? fm.removeItem(atPath: staged)
+            throw error
+        }
+        do {
+            return try create(name: name, color: color)
+        } catch {
+            try? fm.removeItem(atPath: dataDir)
+            throw error
+        }
+    }
+
+    private func isSourceInUse(_ sourcePath: String) throws -> Bool {
+        let source = Self.resolved(sourcePath)
+        return try ClaudeProcess
+            .parse(ClaudeProcess.snapshot(), binaryPath: builder.claudeBinaryPath)
+            .contains { Self.resolved($0.dataDir ?? claudeDataDir) == source }
+    }
+
+    private static func resolved(_ path: String) -> String {
+        URL(fileURLWithPath: path).resolvingSymlinksInPath().path
     }
 
     @discardableResult
