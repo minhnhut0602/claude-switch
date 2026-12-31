@@ -41,6 +41,16 @@ enum CLI {
                     FileHandle.standardError.write(Data("No such profile: \(name)\n".utf8))
                     return 1
                 }
+            case "signin":
+                guard let name = rest.first, !name.hasPrefix("--") else { return usage() }
+                do {
+                    return try SignInCommand.run(
+                        rest, manager: mgr, claudeBinaryPath: binary,
+                        logPath: "\(home)/.claude-switch/signin.log")
+                } catch ProfileStoreError.notFound {
+                    FileHandle.standardError.write(Data("No such profile: \(name)\n".utf8))
+                    return 1
+                }
             case "migrate":
                 let name = rest.first ?? "Main"
                 let color = flagValue(rest, "--color") ?? "#10B981"
@@ -98,6 +108,7 @@ enum CLI {
           create <name> [--color #RRGGBB]
           list
           launch <name>
+          signin <name> [--yes]
           edit <name> --color #RRGGBB
           rename <old-name> <new-name>
           migrate [name] [--from <dir>] [--color #RRGGBB]

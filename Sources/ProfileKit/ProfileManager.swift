@@ -181,17 +181,8 @@ public final class ProfileManager {
 
     /// Whether any process was started with this `--user-data-dir`.
     private static func isDataDirInUse(_ dataDir: String) throws -> Bool {
-        let ps = Process()
-        ps.executableURL = URL(fileURLWithPath: "/bin/ps")
-        ps.arguments = ["-axww", "-o", "command="]
-        let output = Pipe()
-        ps.standardOutput = output
-        try ps.run()
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        ps.waitUntilExit()
-
         let flag = "--user-data-dir=\(dataDir)"
-        return String(decoding: data, as: UTF8.self)
+        return try ClaudeProcess.snapshot()
             .split(separator: "\n")
             .contains { $0.hasSuffix(flag) || $0.contains(flag + " ") }
     }

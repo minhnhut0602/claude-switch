@@ -43,15 +43,19 @@ Gatekeeper prompts — if macOS blocks it, right-click the app → Open (once).
 
 ## Signing in to a profile
 
-Quit every other Claude app before signing in to a profile. The browser finishes
-sign-in by opening a `claude://` link, and macOS sees all profiles as the same
-app, so the link can go to the wrong one and leave the profile stuck on the
-sign-in screen.
+    claude-switch signin Work
 
-1. Quit the other Claude apps (Cmd+Q) and keep only the new profile open.
-2. Sign in from the profile's window.
-3. Reopen the regular Claude app with `open -n -a Claude`. Without `-n`, macOS
-   may just bring the running profile to the front.
+This lists the other running Claude apps and asks before quitting them, opens
+the profile, waits for you to sign in, then reopens the apps it closed. It also
+reopens them if you press Ctrl-C or do not finish within 15 minutes.
+
+The other apps have to close because the browser finishes sign-in by opening a
+`claude://` link, and macOS sees all profiles as the same app, so the link can go
+to the wrong one and leave the profile stuck on the sign-in screen.
+
+To do it by hand, quit the other Claude apps (Cmd+Q), sign in from the profile's
+window, then reopen the regular app with `open -n -a Claude`. Without `-n`, macOS
+may just bring the running profile to the front.
 
 This is only needed when signing in, or when connecting a service that returns
 to the app through the browser. Signed-in profiles can run side by side.
@@ -67,6 +71,7 @@ Removes the installed binary and the menu-bar app. Profile data at
     claude-switch create Work --color '#3B82F6'
     claude-switch list
     claude-switch launch Work
+    claude-switch signin Work                    # sign in with other Claude apps closed
     claude-switch edit Work --color '#EF4444'   # recolor + regen icon
     claude-switch rename Work Job                # rename (moves data + rebuilds app)
     claude-switch migrate Main            # seed from existing Claude data (copy)
