@@ -66,6 +66,20 @@ Profiles live in `~/.claude-switch/`; stub apps in `~/Applications/`.
 Each profile is a tiny `.app` bundle whose launcher execs the real Claude binary
 with a per-profile `--user-data-dir`. No copy of Claude — survives Claude updates.
 
+The launcher also sets `CLAUDE_CONFIG_DIR` to `claude-config` inside the
+profile's data dir, so Claude Code settings, plugins, history, and telemetry
+config are per profile too. New profiles start with an empty config; nothing is
+copied from `~/.claude`, which stays in use by the regular Claude app and by
+`claude` in a terminal. To use a profile's config in a terminal:
+
+    CLAUDE_CONFIG_DIR=~/.claude-switch/data/work/claude-config claude
+
+Profiles created before this change switch to their own config the next time
+they are rebuilt with `edit` or `rename`.
+
+This separates profiles from each other only. Device-wide policies and
+monitoring on a managed Mac still apply to every profile.
+
 Each profile's app gets a distinct dock icon: the Claude icon with a colored
 corner badge (the profile color) and the profile's initial.
 

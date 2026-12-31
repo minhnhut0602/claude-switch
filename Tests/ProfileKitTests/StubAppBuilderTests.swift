@@ -68,6 +68,32 @@ final class StubAppBuilderTests: XCTestCase {
         XCTAssertEqual(plist?["CFBundleName"] as? String, "R&D <x>")
     }
 
+    func testLauncherGivesProfileItsOwnClaudeCodeConfig() throws {
+        let out = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cm-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        // Stand-in for Claude that reports what it was launched with.
+        let fake = out.appendingPathComponent("fake-claude")
+        try "#!/bin/sh\nprintf '%s|%s' \"$CLAUDE_CONFIG_DIR\" \"$1\"\n"
+            .write(to: fake, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fake.path)
+        let app = out.appendingPathComponent("Claude - Me.app")
+        try StubAppBuilder(claudeBinaryPath: fake.path).build(profile: Profile(
+            id: "me", name: "Me", color: "#3B82F6", dataDir: "/tmp/cm data/me", appPath: app.path))
+
+        let proc = Process()
+        proc.executableURL = app.appendingPathComponent("Contents/MacOS/launcher")
+        // A config dir inherited from another profile must not leak in.
+        proc.environment = ["PATH": "/usr/bin:/bin", "CLAUDE_CONFIG_DIR": "/tmp/other"]
+        let pipe = Pipe()
+        proc.standardOutput = pipe
+        try proc.run()
+        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        proc.waitUntilExit()
+
+        XCTAssertEqual(output, "/tmp/cm data/me/claude-config|--user-data-dir=/tmp/cm data/me")
+    }
+
     func testWritesIconAndSetsIconFile() throws {
         let base = NSImage(size: NSSize(width: 128, height: 128))
         base.lockFocus(); NSColor.red.setFill()

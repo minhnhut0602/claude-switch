@@ -32,9 +32,12 @@ public struct StubAppBuilder {
         try plistData.write(
             to: appURL.appendingPathComponent("Contents/Info.plist"), options: .atomic)
 
-        // Launcher script
+        // Launcher script. --user-data-dir only covers the desktop app; Claude Code
+        // reads ~/.claude unless CLAUDE_CONFIG_DIR is set. Keeping it inside the
+        // data dir means rename and remove handle it too.
         let launcher = """
         #!/bin/sh
+        export CLAUDE_CONFIG_DIR="\(profile.dataDir)/claude-config"
         exec arch -arm64 "\(claudeBinaryPath)" --user-data-dir="\(profile.dataDir)" "$@"
         """
         let launcherURL = macOSDir.appendingPathComponent("launcher")
