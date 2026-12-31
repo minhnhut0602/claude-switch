@@ -40,9 +40,7 @@ install: build
 	@echo "  the menu-bar app should launch without issues."
 	@echo '  If macOS blocks it: right-click $(APP_BUNDLE) → Open.'
 	@echo ""
-	@echo "  → Add to Login Items:"
-	@echo '    System Settings > General > Login Items & Extensions'
-	@echo '    Drag $(APP_BUNDLE) into the "Open at Login" list'
+	@echo "  → To start it automatically: click its menu-bar icon → Open at Login."
 	@echo "──────────────────────────────────────────────"
 	@echo ""
 	@command -v claude-switch >/dev/null 2>&1 && echo "  ✓ claude-switch is on PATH" || echo "  ! ~/bin is not on your PATH — add 'export PATH=\"\$$HOME/bin:\$$PATH\"' to your shell config"

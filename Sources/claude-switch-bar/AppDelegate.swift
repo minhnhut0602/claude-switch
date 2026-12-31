@@ -114,6 +114,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
         menu.addItem(.separator())
 
+        if #available(macOS 13, *) {
+            let loginItem = NSMenuItem(
+                title: "Open at Login", action: #selector(toggleOpenAtLogin), keyEquivalent: "")
+            loginItem.target = self
+            loginItem.state = LoginItem.isOn ? .on : .off
+            menu.addItem(loginItem)
+        }
+
         let quitItem = NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(quitItem)
     }
@@ -222,6 +230,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 ProfileDialogs.showError("Some Claude apps did not reopen",
                                          warnings.joined(separator: "\n"))
             }
+        }
+    }
+
+    @available(macOS 13, *)
+    @objc private func toggleOpenAtLogin() {
+        do {
+            if LoginItem.isOn {
+                try LoginItem.turnOff()
+                return
+            }
+            // Fails when the user switched it off in System Settings; handled below.
+            if !LoginItem.needsApproval { try LoginItem.turnOn() }
+        } catch where !LoginItem.needsApproval {
+            ProfileDialogs.showError("Could not change Open at Login", error.localizedDescription)
+            return
+        } catch {}
+        if LoginItem.needsApproval {
+            ProfileDialogs.showError(
+                "Allow Claude Switch Bar to open at login",
+                "macOS has it switched off. Turn on Claude Switch Bar in the Login Items list "
+                    + "that opens next.")
+            LoginItem.openSettings()
         }
     }
 

@@ -23,9 +23,8 @@ If `~/bin` is not on your `PATH`, add it so the CLI runs from any terminal:
 
     echo 'export PATH="$HOME/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
 
-Add the menu-bar app to Login Items so it starts automatically:
-System Settings > General > Login Items & Extensions > drag in
-`~/Applications/Claude Switch Bar.app`.
+To start the menu-bar app automatically, click its icon and choose **Open at
+Login**. On macOS 12, add it by hand in System Preferences, under Users & Groups.
 
 SwiftPM ad-hoc-signs on Apple Silicon, so `open` normally works without
 Gatekeeper prompts — if macOS blocks it, right-click the app → Open (once).
@@ -125,6 +124,8 @@ Click the badge to open the menu:
   **Change Color…** and **Remove…**. These do the same as the CLI commands.
   Removing keeps the profile's data unless you tick the box to delete it.
   While a sign-in is running, the menu shows **Cancel Sign-In** instead.
+- **Open at Login** — starts the app when you log in to your Mac; a checkmark means
+  it is on (macOS 13 or later).
 - **Quit** — quits the menu-bar app (does not close running Claude profiles).
 
 The CLI and menu-bar app share the same `~/.claude-switch/profiles.json`, so
