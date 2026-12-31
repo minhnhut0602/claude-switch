@@ -41,6 +41,21 @@ Gatekeeper prompts — if macOS blocks it, right-click the app → Open (once).
 5. Repeat for each identity (Personal, Work, …). Each gets its own dock icon,
    badge color, and `--user-data-dir` — fully separate logins and history.
 
+## Signing in to a profile
+
+Quit every other Claude app before signing in to a profile. The browser finishes
+sign-in by opening a `claude://` link, and macOS sees all profiles as the same
+app, so the link can go to the wrong one and leave the profile stuck on the
+sign-in screen.
+
+1. Quit the other Claude apps (Cmd+Q) and keep only the new profile open.
+2. Sign in from the profile's window.
+3. Reopen the regular Claude app with `open -n -a Claude`. Without `-n`, macOS
+   may just bring the running profile to the front.
+
+This is only needed when signing in, or when connecting a service that returns
+to the app through the browser. Signed-in profiles can run side by side.
+
 ## Uninstall
 
     make uninstall
