@@ -192,11 +192,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         guard let mgr, let profile = sender.representedObject as? Profile else { return }
         let session = ProfileSignIn(manager: mgr, claudeBinaryPath: claudeBinaryPath)
         let title = "Could not sign in to \(profile.name)"
+        // Checked here so nobody is asked to quit apps for nothing.
+        if ProfileSignIn.isSignedIn(dataDir: profile.dataDir) {
+            ProfileDialogs.showError(
+                "\(profile.name) is already signed in",
+                "There is nothing to do. Click \(profile.name) in the menu to open it.\n\n"
+                    + "If its window still shows the sign-in screen, keep that window open "
+                    + "and choose Sign In… again.")
+            return
+        }
         do {
-            // Checked here so nobody is asked to quit apps for nothing.
-            if ProfileSignIn.isSignedIn(dataDir: profile.dataDir) {
-                throw ProfileSignInError.alreadySignedIn(profile.name)
-            }
             let others = try session.otherApps(than: profile).map { try session.name(of: $0) }
             if !others.isEmpty, !ProfileDialogs.confirmSignIn(profile, quitting: others) { return }
         } catch {

@@ -5,7 +5,8 @@ enum ProfileDialogs {
     static func showError(_ title: String, _ message: String) {
         let alert = NSAlert()
         alert.messageText = title
-        alert.informativeText = message
+        // Error texts start in lowercase because the CLI prints them after "Error: ".
+        alert.informativeText = message.prefix(1).uppercased() + message.dropFirst()
         run(alert)
     }
 

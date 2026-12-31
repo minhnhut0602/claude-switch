@@ -10,8 +10,8 @@ public enum ProfileSignInError: LocalizedError, Equatable, CustomStringConvertib
     public var description: String {
         switch self {
         case .alreadySignedIn(let name):
-            return "\(name) already looks signed in. If its window shows the sign-in screen, "
-                + "leave it open and run this again"
+            return "\(name) is already signed in. If its window still shows the sign-in screen, "
+                + "keep that window open and try again"
         case .appStillRunning:
             return "another Claude app did not quit, so sign-in was not started"
         case .timedOut:
