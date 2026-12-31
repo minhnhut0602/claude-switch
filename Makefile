@@ -1,10 +1,11 @@
-.PHONY: build install uninstall dmg migrate-datadir
+.PHONY: build install uninstall dmg release-dmg release migrate-datadir
 
 BIN_DIR := $(HOME)/bin
 APP_DIR := $(HOME)/Applications
 APP_NAME := Claude Switch Bar
 APP_BUNDLE := $(APP_DIR)/$(APP_NAME).app
 RELEASE_DIR := .build/release
+VERSION ?= 1.0
 
 OLD_DATA := $(HOME)/.claude-multi
 DATA_DIR := $(HOME)/.claude-switch
@@ -24,41 +25,12 @@ install: build
 	@echo "  ✓ claude-switch → $(BIN_DIR)/claude-switch"
 	@echo ""
 	@echo "→ Building menu-bar app wrapper…"
-	rm -rf "$(APP_BUNDLE)"
-	mkdir -p "$(APP_BUNDLE)/Contents/MacOS"
-	cp "$(BAR_BINARY)" "$(APP_BUNDLE)/Contents/MacOS/claude-switch-bar"
-	chmod +x "$(APP_BUNDLE)/Contents/MacOS/claude-switch-bar"
-	mkdir -p "$(APP_BUNDLE)/Contents/Resources"
 	@if [ -f "$(CLAUDE_ICNS)" ]; then \
-		cp "$(CLAUDE_ICNS)" "$(APP_BUNDLE)/Contents/Resources/AppIcon.icns"; \
-		echo "  ✓ App icon → Resources/AppIcon.icns"; \
+		scripts/make-app.sh "$(BAR_BINARY)" "$(APP_BUNDLE)" "$(VERSION)" "$(CLAUDE_ICNS)"; \
 	else \
 		echo "  ! Claude.app icon not found at $(CLAUDE_ICNS) — app will have no icon"; \
+		scripts/make-app.sh "$(BAR_BINARY)" "$(APP_BUNDLE)" "$(VERSION)"; \
 	fi
-	@echo '<?xml version="1.0" encoding="UTF-8"?>' > "$(APP_BUNDLE)/Contents/Info.plist"
-	@echo '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' >> "$(APP_BUNDLE)/Contents/Info.plist"
-	@echo '<plist version="1.0">' >> "$(APP_BUNDLE)/Contents/Info.plist"
-	@echo '<dict>' >> "$(APP_BUNDLE)/Contents/Info.plist"
-	@echo '    <key>CFBundleName</key>' >> "$(APP_BUNDLE)/Contents/Info.plist"
-	@echo '    <string>$(APP_NAME)</string>' >> "$(APP_BUNDLE)/Contents/Info.plist"
-	@echo '    <key>CFBundleDisplayName</key>' >> "$(APP_BUNDLE)/Contents/Info.plist"
-	@echo '    <string>$(APP_NAME)</string>' >> "$(APP_BUNDLE)/Contents/Info.plist"
-	@echo '    <key>CFBundleIdentifier</key>' >> "$(APP_BUNDLE)/Contents/Info.plist"
-	@echo '    <string>com.claudeswitch.bar</string>' >> "$(APP_BUNDLE)/Contents/Info.plist"
-	@echo '    <key>CFBundleExecutable</key>' >> "$(APP_BUNDLE)/Contents/Info.plist"
-	@echo '    <string>claude-switch-bar</string>' >> "$(APP_BUNDLE)/Contents/Info.plist"
-	@echo '    <key>CFBundleIconFile</key>' >> "$(APP_BUNDLE)/Contents/Info.plist"
-	@echo '    <string>AppIcon</string>' >> "$(APP_BUNDLE)/Contents/Info.plist"
-	@echo '    <key>CFBundlePackageType</key>' >> "$(APP_BUNDLE)/Contents/Info.plist"
-	@echo '    <string>APPL</string>' >> "$(APP_BUNDLE)/Contents/Info.plist"
-	@echo '    <key>CFBundleShortVersionString</key>' >> "$(APP_BUNDLE)/Contents/Info.plist"
-	@echo '    <string>1.0</string>' >> "$(APP_BUNDLE)/Contents/Info.plist"
-	@echo '    <key>LSMinimumSystemVersion</key>' >> "$(APP_BUNDLE)/Contents/Info.plist"
-	@echo '    <string>12.0</string>' >> "$(APP_BUNDLE)/Contents/Info.plist"
-	@echo '    <key>LSUIElement</key>' >> "$(APP_BUNDLE)/Contents/Info.plist"
-	@echo '    <true/>' >> "$(APP_BUNDLE)/Contents/Info.plist"
-	@echo '</dict>' >> "$(APP_BUNDLE)/Contents/Info.plist"
-	@echo '</plist>' >> "$(APP_BUNDLE)/Contents/Info.plist"
 	@echo "  ✓ Menu bar app → $(APP_BUNDLE)"
 	@echo ""
 	@echo "──────────────────────────────────────────────"
@@ -92,6 +64,32 @@ dmg: install
 		"$(DMG_OUT)"
 	rm -rf "$(DMG_STAGE)"
 	@echo "  ✓ DMG → $(DMG_OUT)"
+
+# Signed DMG for other Macs. Needs a "Developer ID Application" certificate.
+SIGN_ID ?= Developer ID Application
+NOTARY_PROFILE ?= claude-switch
+DIST := .build/dist
+DIST_APP := $(DIST)/stage/$(APP_NAME).app
+DIST_DMG := $(DIST)/$(DMG_NAME)-$(VERSION).dmg
+
+release-dmg: build
+	rm -rf "$(DIST)/stage" "$(DIST_DMG)"
+	mkdir -p "$(DIST)/stage"
+	swift scripts/make-icon.swift "$(DIST)/AppIcon.icns"
+	scripts/make-app.sh "$(BAR_BINARY)" "$(DIST_APP)" "$(VERSION)" "$(DIST)/AppIcon.icns"
+	codesign --force --options runtime --timestamp --sign "$(SIGN_ID)" "$(DIST_APP)"
+	codesign --verify --strict "$(DIST_APP)"
+	ln -s /Applications "$(DIST)/stage/Applications"
+	hdiutil create -quiet -volname "$(APP_NAME)" -srcfolder "$(DIST)/stage" -ov -format UDZO "$(DIST_DMG)"
+	codesign --timestamp --sign "$(SIGN_ID)" "$(DIST_DMG)"
+	@echo "  ✓ Signed, not notarized yet → $(DIST_DMG)"
+
+# Uploads the DMG to Apple and waits for the result.
+release: release-dmg
+	xcrun notarytool submit "$(DIST_DMG)" --keychain-profile "$(NOTARY_PROFILE)" --wait
+	xcrun stapler staple "$(DIST_DMG)"
+	spctl --assess --type open --context context:primary-signature "$(DIST_DMG)"
+	@echo "  ✓ Notarized → $(DIST_DMG)"
 
 uninstall:
 	@echo "→ Removing CLI binary…"

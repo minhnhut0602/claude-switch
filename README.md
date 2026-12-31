@@ -146,5 +146,18 @@ Idempotent. Quit and relaunch any open profile apps afterward.
 
     swift run claude-switch-bar &
 
+## Making a release
+
+    make release VERSION=1.1.0
+
+Signs the menu-bar app with your "Developer ID Application" certificate, sends
+the DMG to Apple for notarization, and staples the result. The DMG lands in
+`.build/dist/`. It contains the menu-bar app only, not the CLI, and runs on Apple
+Silicon. `make release-dmg` stops before the upload.
+
+Save your notarization login once; it is kept in the Keychain:
+
+    xcrun notarytool store-credentials claude-switch --team-id <TEAM_ID>
+
 All logic lives in `ProfileKit` — a library target shared by both executables.
 
