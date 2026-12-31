@@ -57,6 +57,9 @@ Removes the installed binary and the menu-bar app. Profile data at
     claude-switch migrate Main            # seed from existing Claude data (copy)
     claude-switch remove Work [--delete-data]
 
+Quit a profile before renaming it. Quote names that contain spaces. `rename`
+never overwrites data kept by an earlier `remove`; move or delete it first.
+
 Profiles live in `~/.claude-switch/`; stub apps in `~/Applications/`.
 
 ## How it works

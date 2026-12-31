@@ -173,6 +173,133 @@ final class ProfileManagerTests: XCTestCase {
         XCTAssertEqual(try mgr.list().map(\.id), ["work"])
     }
 
+    func testRenameRefusesToOverwriteKeptData() throws {
+        let (mgr, _) = try makeManager()
+        let job = try mgr.create(name: "Job", color: "#10B981")
+        try "kept".write(toFile: job.dataDir + "/session", atomically: true, encoding: .utf8)
+        try mgr.remove(id: "job", deleteData: false)
+        let work = try mgr.create(name: "Work", color: "#3B82F6")
+
+        XCTAssertThrowsError(try mgr.rename(id: "work", to: "Job"))
+
+        XCTAssertEqual(try? String(contentsOfFile: job.dataDir + "/session", encoding: .utf8), "kept")
+        try assertIntact(work, in: mgr)
+    }
+
+    func testRenameRollsBackWhenAppCannotBeCreated() throws {
+        let (mgr, base) = try makeManager()
+        let work = try mgr.create(name: "Work", color: "#3B82F6")
+        // Valid as a data dir name, but too long once wrapped in "Claude - ….app".
+        XCTAssertThrowsError(try mgr.rename(id: "work", to: String(repeating: "a", count: 250)))
+        try assertIntact(work, in: mgr)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(
+            atPath: base.appendingPathComponent("Applications").path), ["Claude - Work.app"])
+    }
+
+    func testRenameRollsBackWhenStoreCannotBeSaved() throws {
+        let (mgr, base) = try makeManager()
+        let work = try mgr.create(name: "Work", color: "#3B82F6")
+        let fm = FileManager.default
+        try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: base.path)
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: base.path) }
+
+        XCTAssertThrowsError(try mgr.rename(id: "work", to: "Job"))
+
+        try assertIntact(work, in: mgr)
+        XCTAssertEqual(try fm.contentsOfDirectory(
+            atPath: base.appendingPathComponent("Applications").path), ["Claude - Work.app"])
+    }
+
+    func testRenameRefusesWhileProfileIsRunning() throws {
+        let (mgr, _) = try makeManager()
+        let work = try mgr.create(name: "Work", color: "#3B82F6")
+        let proc = try startProcess(usingDataDir: work.dataDir)
+        defer { proc.terminate() }
+
+        XCTAssertThrowsError(try mgr.rename(id: "work", to: "Job"))
+        try assertIntact(work, in: mgr)
+    }
+
+    func testRenameIgnoresOtherRunningProfileWithSamePrefix() throws {
+        let (mgr, _) = try makeManager()
+        try mgr.create(name: "Work", color: "#3B82F6")
+        let other = try mgr.create(name: "Work 2", color: "#3B82F6")
+        let proc = try startProcess(usingDataDir: other.dataDir)
+        defer { proc.terminate() }
+
+        XCTAssertNoThrow(try mgr.rename(id: "work", to: "Job"))
+    }
+
+    func testRenameSameSlugKeepsCustomDataDir() throws {
+        let (mgr, base) = try makeManager()
+        let legacy = Profile(id: "work", name: "work", color: "#3B82F6",
+                             dataDir: base.appendingPathComponent("legacy/work").path,
+                             appPath: base.appendingPathComponent("Applications/Claude - work.app").path)
+        try ProfileStore(fileURL: base.appendingPathComponent("profiles.json")).add(legacy)
+
+        XCTAssertEqual(try mgr.rename(id: "work", to: "Work").dataDir, legacy.dataDir)
+    }
+
+    func testRenameKeepsListPosition() throws {
+        let (mgr, _) = try makeManager()
+        try mgr.create(name: "Work", color: "#3B82F6")
+        try mgr.create(name: "Home", color: "#3B82F6")
+        try mgr.rename(id: "work", to: "Job")
+        XCTAssertEqual(try mgr.list().map(\.id), ["job", "home"])
+    }
+
+    func testRenameRejectsSlashInName() throws {
+        let (mgr, _) = try makeManager()
+        let work = try mgr.create(name: "Work", color: "#3B82F6")
+        XCTAssertThrowsError(try mgr.rename(id: "work", to: "A/B")) {
+            XCTAssertEqual($0 as? ProfileManagerError, .invalidName("A/B"))
+        }
+        try assertIntact(work, in: mgr)
+    }
+
+    func testCreateRejectsSlashInName() throws {
+        let (mgr, _) = try makeManager()
+        XCTAssertThrowsError(try mgr.create(name: "A/B", color: "#3B82F6")) {
+            XCTAssertEqual($0 as? ProfileManagerError, .invalidName("A/B"))
+        }
+    }
+
+    func testSetColorRejectsInvalidColor() throws {
+        let (mgr, _) = try makeManager()
+        try mgr.create(name: "Work", color: "#3B82F6")
+        XCTAssertThrowsError(try mgr.setColor(id: "work", color: "red")) {
+            XCTAssertEqual($0 as? IconTinterError, .invalidColor("red"))
+        }
+        XCTAssertEqual(try mgr.list().first?.color, "#3B82F6")
+    }
+
+    func testCreateRejectsInvalidColor() throws {
+        let (mgr, _) = try makeManager()
+        XCTAssertThrowsError(try mgr.create(name: "Work", color: "red")) {
+            XCTAssertEqual($0 as? IconTinterError, .invalidColor("red"))
+        }
+        XCTAssertEqual(try mgr.list(), [])
+    }
+
+    private func assertIntact(_ profile: Profile, in mgr: ProfileManager,
+                              file: StaticString = #filePath, line: UInt = #line) throws {
+        let fm = FileManager.default
+        XCTAssertEqual(try mgr.list(), [profile], file: file, line: line)
+        XCTAssertTrue(fm.fileExists(atPath: profile.dataDir), "data dir missing", file: file, line: line)
+        XCTAssertTrue(fm.fileExists(atPath: profile.appPath + "/Contents/MacOS/launcher"),
+                      "app missing", file: file, line: line)
+    }
+
+    /// A real process carrying the same argument Claude is launched with.
+    private func startProcess(usingDataDir dir: String) throws -> Process {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/bin/sh")
+        proc.arguments = ["-c", "read _", "sh", "--user-data-dir=\(dir)", "--other"]
+        proc.standardInput = Pipe()
+        try proc.run()
+        return proc
+    }
+
     func testLaunchThrowsForMissingProfile() throws {
         let (mgr, _) = try makeManager()
         XCTAssertThrowsError(try mgr.launch(id: "nonexistent"))

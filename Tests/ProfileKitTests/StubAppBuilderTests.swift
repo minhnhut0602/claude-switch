@@ -57,6 +57,17 @@ final class StubAppBuilderTests: XCTestCase {
         XCTAssertTrue(script.contains(#"--user-data-dir="/tmp/cm data/work""#))
     }
 
+    func testPlistIsValidWhenNameHasXMLCharacters() throws {
+        let app = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cm-\(UUID().uuidString)/Claude - R&D.app")
+        try StubAppBuilder(claudeBinaryPath: "/bin/true").build(profile: Profile(
+            id: "r-d", name: "R&D <x>", color: "#3B82F6", dataDir: "/tmp/x", appPath: app.path))
+
+        let data = try Data(contentsOf: app.appendingPathComponent("Contents/Info.plist"))
+        let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+        XCTAssertEqual(plist?["CFBundleName"] as? String, "R&D <x>")
+    }
+
     func testWritesIconAndSetsIconFile() throws {
         let base = NSImage(size: NSSize(width: 128, height: 128))
         base.lockFocus(); NSColor.red.setFill()

@@ -39,9 +39,17 @@ public final class ProfileStore {
     }
 
     public func update(_ profile: Profile) throws {
+        try replace(id: profile.id, with: profile)
+    }
+
+    /// Swaps the entry with `id` for `profile` in a single save, keeping its position.
+    public func replace(id: String, with profile: Profile) throws {
         var profiles = try load()
-        guard let idx = profiles.firstIndex(where: { $0.id == profile.id }) else {
-            throw ProfileStoreError.notFound(profile.id)
+        guard let idx = profiles.firstIndex(where: { $0.id == id }) else {
+            throw ProfileStoreError.notFound(id)
+        }
+        if profile.id != id, profiles.contains(where: { $0.id == profile.id }) {
+            throw ProfileStoreError.duplicateID(profile.id)
         }
         profiles[idx] = profile
         try save(profiles)

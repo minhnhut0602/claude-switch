@@ -70,7 +70,7 @@ struct CreateProfileView: View {
             _ = try mgr.create(name: name, color: color)
             onCreated()
         } catch ProfileManagerError.invalidName {
-            errorMessage = "Name must contain at least one letter or number."
+            errorMessage = "Name needs at least one letter or number, and no \"/\"."
         } catch ProfileManagerError.duplicateName {
             errorMessage = "A profile with this name already exists."
         } catch {

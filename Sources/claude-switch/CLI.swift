@@ -61,7 +61,7 @@ enum CLI {
                     return 1
                 }
             case "rename":
-                guard rest.count >= 2 else { return usage() }
+                guard rest.count == 2 else { return usage() }
                 do {
                     let p = try mgr.rename(id: Profile.slugify(rest[0]), to: rest[1])
                     print("Renamed \(rest[0]) -> \(p.name)")

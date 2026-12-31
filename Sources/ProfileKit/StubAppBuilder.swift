@@ -17,33 +17,20 @@ public struct StubAppBuilder {
         try fm.createDirectory(at: macOSDir, withIntermediateDirectories: true)
 
         // Info.plist
-        let bundleID = "com.claudemulti.\(profile.id)"
-        let plist = """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-        <plist version="1.0">
-        <dict>
-            <key>CFBundleName</key>
-            <string>\(profile.name)</string>
-            <key>CFBundleDisplayName</key>
-            <string>\(profile.name)</string>
-            <key>CFBundleIdentifier</key>
-            <string>\(bundleID)</string>
-            <key>CFBundleExecutable</key>
-            <string>launcher</string>
-            <key>CFBundleIconFile</key>
-            <string>icon</string>
-            <key>CFBundlePackageType</key>
-            <string>APPL</string>
-            <key>CFBundleShortVersionString</key>
-            <string>1.0</string>
-            <key>LSMinimumSystemVersion</key>
-            <string>12.0</string>
-        </dict>
-        </plist>
-        """
-        let plistURL = appURL.appendingPathComponent("Contents/Info.plist")
-        try plist.write(to: plistURL, atomically: true, encoding: .utf8)
+        let plist: [String: Any] = [
+            "CFBundleName": profile.name,
+            "CFBundleDisplayName": profile.name,
+            "CFBundleIdentifier": "com.claudemulti.\(profile.id)",
+            "CFBundleExecutable": "launcher",
+            "CFBundleIconFile": "icon",
+            "CFBundlePackageType": "APPL",
+            "CFBundleShortVersionString": "1.0",
+            "LSMinimumSystemVersion": "12.0",
+        ]
+        let plistData = try PropertyListSerialization.data(
+            fromPropertyList: plist, format: .xml, options: 0)
+        try plistData.write(
+            to: appURL.appendingPathComponent("Contents/Info.plist"), options: .atomic)
 
         // Launcher script
         let launcher = """

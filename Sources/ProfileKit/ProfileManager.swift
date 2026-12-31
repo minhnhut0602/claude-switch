@@ -1,8 +1,28 @@
+import AppKit
 import Foundation
 
 public enum ProfileManagerError: Error, Equatable {
     case duplicateName(String)
     case invalidName(String)
+    case dataDirExists(String)
+    case profileRunning(String)
+}
+
+extension ProfileManagerError: LocalizedError, CustomStringConvertible {
+    public var description: String {
+        switch self {
+        case .duplicateName(let name):
+            return "a profile named \"\(name)\" already exists"
+        case .invalidName(let name):
+            return "invalid name \"\(name)\": use at least one letter or number, and no \"/\""
+        case .dataDirExists(let path):
+            return "data from an earlier profile already exists at \(path); move or delete it first"
+        case .profileRunning(let name):
+            return "\(name) is running; quit it first"
+        }
+    }
+
+    public var errorDescription: String? { description }
 }
 
 public final class ProfileManager {
@@ -39,10 +59,8 @@ public final class ProfileManager {
 
     @discardableResult
     public func create(name: String, color: String) throws -> Profile {
-        let id = Profile.slugify(name)
-        if id.isEmpty {
-            throw ProfileManagerError.invalidName(name)
-        }
+        let id = try Self.validatedID(for: name)
+        _ = try NSColor(hexString: color)
         if try store.load().contains(where: { $0.id == id }) {
             throw ProfileManagerError.duplicateName(name)
         }
@@ -74,58 +92,108 @@ public final class ProfileManager {
 
     @discardableResult
     public func setColor(id: String, color: String) throws -> Profile {
-        var profiles = try store.load()
-        guard let profile = profiles.first(where: { $0.id == id }) else {
+        guard var profile = try store.load().first(where: { $0.id == id }) else {
             throw ProfileStoreError.notFound(id)
         }
-        var updated = profile
-        updated.color = color
-        try builder.build(profile: updated)
-        try store.update(updated)
-        return updated
+        _ = try NSColor(hexString: color)
+        profile.color = color
+        try builder.build(profile: profile)
+        try store.update(profile)
+        return profile
     }
 
+    /// Renames a profile, moving its data dir when the id changes.
+    /// If any step fails, the completed steps are undone and the error rethrown.
     @discardableResult
     public func rename(id oldID: String, to newName: String) throws -> Profile {
         let profiles = try store.load()
         guard let old = profiles.first(where: { $0.id == oldID }) else {
             throw ProfileStoreError.notFound(oldID)
         }
-        let newID = Profile.slugify(newName)
-        if newID.isEmpty {
-            throw ProfileManagerError.invalidName(newName)
-        }
+        let newID = try Self.validatedID(for: newName)
         if newID != oldID, profiles.contains(where: { $0.id == newID }) {
             throw ProfileManagerError.duplicateName(newName)
         }
 
         let fm = FileManager.default
-        let newDataDir = "\(dataRoot)/\(newID)"
-        if newID != oldID {
-            if fm.fileExists(atPath: newDataDir) {
-                try fm.removeItem(atPath: newDataDir)
+        var renamed = old
+        renamed.id = newID
+        renamed.name = newName
+        renamed.appPath = "\(appsDir)/Claude - \(newName).app"
+        if newID != oldID { renamed.dataDir = "\(dataRoot)/\(newID)" }
+
+        let movesData = renamed.dataDir != old.dataDir
+        if movesData {
+            // May hold data kept by `remove`; never overwrite it.
+            if fm.fileExists(atPath: renamed.dataDir) {
+                throw ProfileManagerError.dataDirExists(renamed.dataDir)
             }
-            if fm.fileExists(atPath: old.dataDir) {
-                try fm.moveItem(atPath: old.dataDir, toPath: newDataDir)
+            if try Self.isDataDirInUse(old.dataDir) {
+                throw ProfileManagerError.profileRunning(old.name)
             }
         }
-        let newProfile = Profile(
-            id: newID, name: newName, color: old.color,
-            dataDir: newDataDir,
-            appPath: "\(appsDir)/Claude - \(newName).app")
 
-        if fm.fileExists(atPath: old.appPath) {
-            try fm.removeItem(atPath: old.appPath)
+        // Work next to the final location so every step is a same-volume move.
+        let token = UUID().uuidString
+        let stagedApp = "\(appsDir)/.claude-switch-new-\(token).app"
+        let retiredApp = "\(appsDir)/.claude-switch-old-\(token).app"
+
+        var undo: [() -> Void] = []
+        do {
+            undo.append { try? fm.removeItem(atPath: stagedApp) }
+            var staged = renamed
+            staged.appPath = stagedApp
+            try builder.build(profile: staged)
+
+            if fm.fileExists(atPath: old.appPath) {
+                try fm.moveItem(atPath: old.appPath, toPath: retiredApp)
+                undo.append { try? fm.moveItem(atPath: retiredApp, toPath: old.appPath) }
+            }
+            try fm.moveItem(atPath: stagedApp, toPath: renamed.appPath)
+            undo.append { try? fm.removeItem(atPath: renamed.appPath) }
+
+            if movesData, fm.fileExists(atPath: old.dataDir) {
+                try fm.moveItem(atPath: old.dataDir, toPath: renamed.dataDir)
+                undo.append { try? fm.moveItem(atPath: renamed.dataDir, toPath: old.dataDir) }
+            }
+            try store.replace(id: oldID, with: renamed)
+        } catch {
+            undo.reversed().forEach { $0() }
+            throw error
         }
-        try builder.build(profile: newProfile)
 
-        try store.remove(id: oldID)
-        try store.add(newProfile)
-
+        // The rename is saved; leftovers here must not report it as failed.
+        try? fm.removeItem(atPath: retiredApp)
         if tracker.lastLaunchedId() == oldID {
-            try tracker.record(id: newID)
+            try? tracker.record(id: newID)
         }
-        return newProfile
+        return renamed
+    }
+
+    private static func validatedID(for name: String) throws -> String {
+        let id = Profile.slugify(name)
+        // "/" would turn the app name into a nested path.
+        if id.isEmpty || name.contains("/") {
+            throw ProfileManagerError.invalidName(name)
+        }
+        return id
+    }
+
+    /// Whether any process was started with this `--user-data-dir`.
+    private static func isDataDirInUse(_ dataDir: String) throws -> Bool {
+        let ps = Process()
+        ps.executableURL = URL(fileURLWithPath: "/bin/ps")
+        ps.arguments = ["-axww", "-o", "command="]
+        let output = Pipe()
+        ps.standardOutput = output
+        try ps.run()
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        ps.waitUntilExit()
+
+        let flag = "--user-data-dir=\(dataDir)"
+        return String(decoding: data, as: UTF8.self)
+            .split(separator: "\n")
+            .contains { $0.hasSuffix(flag) || $0.contains(flag + " ") }
     }
 
     public func launch(id: String) throws {
