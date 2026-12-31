@@ -6,6 +6,7 @@ public enum ProfileManagerError: Error, Equatable {
     case invalidName(String)
     case dataDirExists(String)
     case profileRunning(String)
+    case sourceNotFound(String)
 }
 
 extension ProfileManagerError: LocalizedError, CustomStringConvertible {
@@ -19,6 +20,8 @@ extension ProfileManagerError: LocalizedError, CustomStringConvertible {
             return "data from an earlier profile already exists at \(path); move or delete it first"
         case .profileRunning(let name):
             return "\(name) is running; quit it first"
+        case .sourceNotFound(let path):
+            return "no folder to migrate from at \(path)"
         }
     }
 
@@ -29,11 +32,7 @@ public final class ProfileManager {
     public typealias Launcher = (String) throws -> Void
 
     public static let defaultLauncher: Launcher = { path in
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        p.arguments = [path]
-        try p.run()
-        p.waitUntilExit()
+        try OpenCommand.run([path])
     }
 
     private let store: ProfileStore
@@ -75,16 +74,29 @@ public final class ProfileManager {
         return profile
     }
 
+    /// Creates a profile from a copy of `sourcePath`. Never overwrites existing data.
     @discardableResult
     public func migrate(name: String, color: String, from sourcePath: String) throws -> Profile {
-        let profile = try create(name: name, color: color)
         let fm = FileManager.default
-        guard fm.fileExists(atPath: sourcePath) else { return profile }
+        var isDirectory: ObjCBool = false
+        guard fm.fileExists(atPath: sourcePath, isDirectory: &isDirectory), isDirectory.boolValue else {
+            throw ProfileManagerError.sourceNotFound(sourcePath)
+        }
+        let id = try Self.validatedID(for: name)
+        if try store.load().contains(where: { $0.id == id }) {
+            throw ProfileManagerError.duplicateName(name)
+        }
+        // May hold data kept by `remove`.
+        let dataDir = "\(dataRoot)/\(id)"
+        if fm.fileExists(atPath: dataDir) {
+            throw ProfileManagerError.dataDirExists(dataDir)
+        }
+
+        let profile = try create(name: name, color: color)
         let items = try fm.contentsOfDirectory(atPath: sourcePath)
         for item in items {
             let from = sourcePath + "/" + item
             let to = profile.dataDir + "/" + item
-            if fm.fileExists(atPath: to) { try fm.removeItem(atPath: to) }
             try fm.copyItem(atPath: from, toPath: to)
         }
         return profile
@@ -200,6 +212,9 @@ public final class ProfileManager {
         let profiles = try store.load()
         guard let profile = profiles.first(where: { $0.id == id }) else {
             throw ProfileStoreError.notFound(id)
+        }
+        if deleteData, try Self.isDataDirInUse(profile.dataDir) {
+            throw ProfileManagerError.profileRunning(profile.name)
         }
         let fm = FileManager.default
         if fm.fileExists(atPath: profile.appPath) {

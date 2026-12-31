@@ -61,6 +61,62 @@ final class ProfileManagerTests: XCTestCase {
             atPath: src.appendingPathComponent("session").path))
     }
 
+    func testMigrateRefusesToOverwriteKeptData() throws {
+        let (mgr, base) = try makeManager()
+        let work = try mgr.create(name: "Work", color: "#3B82F6")
+        try "kept".write(toFile: work.dataDir + "/session", atomically: true, encoding: .utf8)
+        try mgr.remove(id: "work", deleteData: false)
+        let src = base.appendingPathComponent("SourceClaude")
+        try FileManager.default.createDirectory(at: src, withIntermediateDirectories: true)
+        try "new".write(to: src.appendingPathComponent("session"), atomically: true, encoding: .utf8)
+
+        XCTAssertThrowsError(try mgr.migrate(name: "Work", color: "#10B981", from: src.path)) {
+            XCTAssertEqual($0 as? ProfileManagerError, .dataDirExists(work.dataDir))
+        }
+
+        XCTAssertEqual(try? String(contentsOfFile: work.dataDir + "/session", encoding: .utf8), "kept")
+        XCTAssertEqual(try mgr.list(), [])
+    }
+
+    func testMigrateRejectsMissingSourceWithoutCreatingProfile() throws {
+        let (mgr, base) = try makeManager()
+        XCTAssertThrowsError(try mgr.migrate(
+            name: "Main", color: "#10B981", from: base.appendingPathComponent("nope").path))
+        XCTAssertEqual(try mgr.list(), [])
+    }
+
+    func testMigrateRejectsFileAsSourceWithoutCreatingProfile() throws {
+        let (mgr, base) = try makeManager()
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        let file = base.appendingPathComponent("file")
+        try "x".write(to: file, atomically: true, encoding: .utf8)
+        XCTAssertThrowsError(try mgr.migrate(name: "Main", color: "#10B981", from: file.path))
+        XCTAssertEqual(try mgr.list(), [])
+    }
+
+    func testRemoveWithDataRefusesWhileProfileIsRunning() throws {
+        let (mgr, _) = try makeManager()
+        let work = try mgr.create(name: "Work", color: "#3B82F6")
+        let proc = try startProcess(usingDataDir: work.dataDir)
+        defer { proc.terminate() }
+
+        XCTAssertThrowsError(try mgr.remove(id: "work", deleteData: true)) {
+            XCTAssertEqual($0 as? ProfileManagerError, .profileRunning("Work"))
+        }
+        try assertIntact(work, in: mgr)
+    }
+
+    func testLaunchReportsFailureAndKeepsLastLaunched() throws {
+        let (mgr, base) = try makeManager(launcher: ProfileManager.defaultLauncher)
+        let work = try mgr.create(name: "Work", color: "#3B82F6")
+        try FileManager.default.removeItem(atPath: work.appPath)
+
+        XCTAssertThrowsError(try mgr.launch(id: "work"))
+
+        XCTAssertNil(LastLaunchedTracker(
+            fileURL: base.appendingPathComponent("last-launched")).lastLaunchedId())
+    }
+
     func testCreateThrowsInvalidNameWhenSlugIsEmpty() throws {
         let (mgr, _) = try makeManager()
         XCTAssertThrowsError(try mgr.create(name: "!!!", color: "#3B82F6")) { error in

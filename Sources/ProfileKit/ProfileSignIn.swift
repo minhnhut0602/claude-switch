@@ -49,13 +49,7 @@ public final class ProfileSignIn {
             System(
                 running: { ClaudeProcess.parse(try ClaudeProcess.snapshot(), binaryPath: claudeBinaryPath) },
                 quit: { _ = NSRunningApplication(processIdentifier: $0)?.terminate() },
-                open: { arguments in
-                    let p = Process()
-                    p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-                    p.arguments = arguments
-                    try p.run()
-                    p.waitUntilExit()
-                },
+                open: { try OpenCommand.run($0) },
                 sleep: { Thread.sleep(forTimeInterval: $0) })
         }
     }

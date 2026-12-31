@@ -105,7 +105,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     @objc private func launchProfile(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
-        _ = try? mgr?.launch(id: id)
+        do {
+            try mgr?.launch(id: id)
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "Could not open \(sender.title)"
+            alert.informativeText = error.localizedDescription
+            NSApp.activate(ignoringOtherApps: true)
+            alert.runModal()
+        }
         if let button = statusItem.button {
             button.image = statusBadgeIcon()
         }

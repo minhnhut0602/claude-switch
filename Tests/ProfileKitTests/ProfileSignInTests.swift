@@ -139,6 +139,11 @@ final class ProfileSignInTests: XCTestCase {
         XCTAssertEqual(fake.opened, [[me.appPath]])
     }
 
+    func testLiveOpenReportsFailure() {
+        let live = ProfileSignIn.System.live(claudeBinaryPath: claude)
+        XCTAssertThrowsError(try live.open(["/nonexistent-\(UUID().uuidString).app"]))
+    }
+
     func testRefusesWhenAlreadySignedIn() throws {
         let fake = FakeSystem()
         let (signIn, me, _) = try makeSignIn(fake)

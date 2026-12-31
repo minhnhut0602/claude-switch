@@ -52,7 +52,7 @@ enum SignInCommand {
         }
         do {
             try signIn.run(profile, isCancelled: { interrupted != 0 }, report: report)
-        } catch let error as ProfileSignInError {
+        } catch {
             if detached { notify("Sign-in stopped: \(error)") }
             throw error
         }
