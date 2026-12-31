@@ -18,7 +18,7 @@ Download the DMG from [Releases](https://github.com/minhnhut0602/claude-switch/r
 and drag the app to Applications. It needs an Apple Silicon Mac.
 
 To use the `claude-switch` command in Terminal as well, link the copy inside the
-app. It is then updated together with the app:
+app (version 1.1.3 or later). It is then updated together with the app:
 
     mkdir -p ~/bin
     ln -sf "/Applications/Claude Switch Bar.app/Contents/Helpers/claude-switch" ~/bin/
