@@ -75,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         } else {
             let profiles = ((try? mgr?.list()) ?? [])
                 .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            let running = (try? mgr?.runningIDs()) ?? []
             for p in profiles {
                 // Launching another Claude app now could catch the sign-in link.
                 let item = NSMenuItem(
@@ -82,6 +83,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                     keyEquivalent: "")
                 item.target = self
                 item.representedObject = p.id
+                if running.contains(p.id) {
+                    item.state = .on
+                    item.toolTip = "\(p.name) is running"
+                }
                 item.image = coloredCircle(for: p.color)
                 menu.addItem(item)
             }

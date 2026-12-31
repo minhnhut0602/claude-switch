@@ -66,6 +66,16 @@ public final class ProfileManager {
 
     public func list() throws -> [Profile] { try store.load() }
 
+    /// Ids of the profiles whose Claude app is open.
+    public func runningIDs() throws -> Set<String> {
+        let open = Set(try runningClaudeApps().compactMap(\.dataDir).map(Self.resolved))
+        return Set(try list().filter { open.contains(Self.resolved($0.dataDir)) }.map(\.id))
+    }
+
+    private func runningClaudeApps() throws -> [ClaudeProcess] {
+        ClaudeProcess.parse(try ClaudeProcess.snapshot(), binaryPath: builder.claudeBinaryPath)
+    }
+
     @discardableResult
     public func create(name: String, color: String) throws -> Profile {
         let id = try Self.validatedID(for: name)
@@ -128,9 +138,7 @@ public final class ProfileManager {
 
     private func isSourceInUse(_ sourcePath: String) throws -> Bool {
         let source = Self.resolved(sourcePath)
-        return try ClaudeProcess
-            .parse(ClaudeProcess.snapshot(), binaryPath: builder.claudeBinaryPath)
-            .contains { Self.resolved($0.dataDir ?? claudeDataDir) == source }
+        return try runningClaudeApps().contains { Self.resolved($0.dataDir ?? claudeDataDir) == source }
     }
 
     private static func resolved(_ path: String) -> String {

@@ -117,7 +117,8 @@ last-launched profile as a colored letter badge in the menu bar.
 
 Click the badge to open the menu:
 - **Profiles** — alphabetical list with colored dots. Click one to launch it;
-  the badge updates to that profile's color/letter.
+  the badge updates to that profile's color/letter. A checkmark means the
+  profile is running.
 - **+ New Profile…** — opens a small window (anchored under the icon) to enter
   a name and color, then **Create**. Builds the stub app on the spot.
 - **Manage Profiles** — for each profile: **Sign In…**, **Rename…**,

@@ -175,6 +175,33 @@ final class ProfileManagerTests: XCTestCase {
         try assertIntact(work, in: mgr)
     }
 
+    func testRunningIDsListsOnlyProfilesOpenInClaude() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("cm-\(UUID().uuidString)")
+        let binary = base.appendingPathComponent("Claude").path
+        let mgr = ProfileManager(
+            store: ProfileStore(fileURL: base.appendingPathComponent("profiles.json")),
+            builder: StubAppBuilder(claudeBinaryPath: binary),
+            appsDir: base.appendingPathComponent("Applications").path,
+            dataRoot: base.appendingPathComponent("data").path,
+            tracker: LastLaunchedTracker(fileURL: base.appendingPathComponent("last-launched")),
+            launcher: { _ in })
+        let work = try mgr.create(name: "Work", color: "#3B82F6")
+        try mgr.create(name: "Work 2", color: "#3B82F6")
+        XCTAssertEqual(try mgr.runningIDs(), [])
+
+        // The regular app must not mark any profile.
+        let regular = try startProcess(named: binary, arguments: [])
+        defer { regular.terminate() }
+        XCTAssertEqual(try mgr.runningIDs(), [])
+
+        let app = try startProcess(named: binary, arguments: ["--user-data-dir=\(work.dataDir)"])
+        XCTAssertEqual(try mgr.runningIDs(), ["work"])
+
+        app.terminate()
+        app.waitUntilExit()
+        XCTAssertEqual(try mgr.runningIDs(), [])
+    }
+
     func testLaunchReportsFailureAndKeepsLastLaunched() throws {
         let (mgr, base) = try makeManager(launcher: ProfileManager.defaultLauncher)
         let work = try mgr.create(name: "Work", color: "#3B82F6")
