@@ -21,6 +21,7 @@ build:
 install: build
 	@echo "→ Installing claude-switch…"
 	mkdir -p "$(BIN_DIR)"
+	rm -f "$(BIN_DIR)/claude-switch"  # may link into the downloaded app
 	cp "$(CLI_BINARY)" "$(BIN_DIR)/claude-switch"
 	@echo "  ✓ claude-switch → $(BIN_DIR)/claude-switch"
 	@echo ""
@@ -75,8 +76,11 @@ release-dmg: build
 	mkdir -p "$(DIST)/stage"
 	swift scripts/make-icon.swift "$(DIST)/AppIcon.icns"
 	scripts/make-app.sh "$(BAR_BINARY)" "$(DIST_APP)" "$(VERSION)" "$(DIST)/AppIcon.icns"
+	mkdir -p "$(DIST_APP)/Contents/Helpers"
+	cp "$(CLI_BINARY)" "$(DIST_APP)/Contents/Helpers/claude-switch"
+	codesign --force --options runtime --timestamp --identifier com.claudeswitch.cli --sign "$(SIGN_ID)" "$(DIST_APP)/Contents/Helpers/claude-switch"
 	codesign --force --options runtime --timestamp --sign "$(SIGN_ID)" "$(DIST_APP)"
-	codesign --verify --strict "$(DIST_APP)"
+	codesign --verify --deep --strict "$(DIST_APP)"
 	ln -s /Applications "$(DIST)/stage/Applications"
 	hdiutil create -quiet -volname "$(APP_NAME)" -srcfolder "$(DIST)/stage" -ov -format UDZO "$(DIST_DMG)"
 	codesign --timestamp --sign "$(SIGN_ID)" "$(DIST_DMG)"

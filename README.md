@@ -10,9 +10,20 @@ Mac app (own dock icon + data directory) that launches Claude with its own
 ## Requirements
 - macOS 12+
 - Claude Desktop installed at `/Applications/Claude.app`
-- Swift toolchain (Xcode or Command Line Tools)
+- Swift toolchain (Xcode or Command Line Tools), only to build from source
 
 ## Install
+
+Download the DMG from [Releases](https://github.com/minhnhut0602/claude-switch/releases/latest)
+and drag the app to Applications. It needs an Apple Silicon Mac.
+
+To use the `claude-switch` command in Terminal as well, link the copy inside the
+app. It is then updated together with the app:
+
+    mkdir -p ~/bin
+    ln -sf "/Applications/Claude Switch Bar.app/Contents/Helpers/claude-switch" ~/bin/
+
+### From source
 
     make install
 
@@ -31,8 +42,8 @@ Gatekeeper prompts — if macOS blocks it, right-click the app → Open (once).
 
 ## Quick start
 
-1. `make install`
-2. Launch the menu-bar app: `open ~/Applications/"Claude Switch Bar.app"`
+1. Install the app (see above).
+2. Open **Claude Switch Bar**. It lives in the menu bar and has no dock icon.
 3. Click the menu-bar icon → **+ New Profile…** → enter a name (e.g. `Work`),
    pick a color, **Create**. A new `Claude - Work.app` appears in `~/Applications`.
 4. Click the profile in the menu (or open its app from Launchpad) to launch
@@ -154,8 +165,8 @@ Idempotent. Quit and relaunch any open profile apps afterward.
 
 Signs the menu-bar app with your "Developer ID Application" certificate, sends
 the DMG to Apple for notarization, and staples the result. The DMG lands in
-`.build/dist/`. It contains the menu-bar app only, not the CLI, and runs on Apple
-Silicon. `make release-dmg` stops before the upload.
+`.build/dist/`. The CLI is inside the app, in `Contents/Helpers`. Release builds
+run on Apple Silicon only. `make release-dmg` stops before the upload.
 
 Save your notarization login once; it is kept in the Keychain:
 
