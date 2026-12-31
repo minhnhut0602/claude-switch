@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-public enum ProfileSignInError: Error, Equatable, CustomStringConvertible {
+public enum ProfileSignInError: LocalizedError, Equatable, CustomStringConvertible {
     case alreadySignedIn(String)
     case appStillRunning
     case timedOut
@@ -20,6 +20,8 @@ public enum ProfileSignInError: Error, Equatable, CustomStringConvertible {
             return "cancelled"
         }
     }
+
+    public var errorDescription: String? { description }
 }
 
 /// Signs in to a profile with every other Claude app closed.
@@ -87,17 +89,19 @@ public final class ProfileSignIn {
 
     /// Quits the other apps, opens `profile`, waits for sign-in, then reopens
     /// the apps that quit — also when sign-in fails or is cancelled.
+    /// `warn` gets reopen failures; without it they go to `report`.
     public func run(_ profile: Profile,
                     quitTimeout: TimeInterval = 120,
                     signInTimeout: TimeInterval = 900,
                     isCancelled: () -> Bool = { false },
-                    report: (String) -> Void = { _ in }) throws {
+                    report: @escaping (String) -> Void = { _ in },
+                    warn: ((String) -> Void)? = nil) throws {
         if Self.isSignedIn(dataDir: profile.dataDir) {
             throw ProfileSignInError.alreadySignedIn(profile.name)
         }
 
         let others = try otherApps(than: profile)
-        defer { reopen(others, report: report) }
+        defer { reopen(others, warn: warn ?? report) }
 
         if !others.isEmpty {
             report("Quitting other Claude apps. If one asks to confirm, choose Quit.")
@@ -125,7 +129,7 @@ public final class ProfileSignIn {
         return true
     }
 
-    private func reopen(_ apps: [ClaudeProcess], report: (String) -> Void) {
+    private func reopen(_ apps: [ClaudeProcess], warn: (String) -> Void) {
         // Unknown is treated as "none running": a duplicate window beats a missing app.
         var open = ((try? system.running()) ?? []).map(\.dataDir)
         let profiles = (try? manager.list()) ?? []
@@ -143,7 +147,7 @@ public final class ProfileSignIn {
             do {
                 try system.open(arguments)
             } catch {
-                report("Could not reopen a Claude app: \(error)")
+                warn("Could not reopen a Claude app: \(error)")
             }
         }
     }

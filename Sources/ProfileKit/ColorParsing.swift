@@ -6,6 +6,18 @@ public enum IconTinterError: Error, Equatable {
     case iconutilFailed(Int32)
 }
 
+extension IconTinterError: LocalizedError, CustomStringConvertible {
+    public var description: String {
+        switch self {
+        case .invalidColor(let text): return "invalid color \"\(text)\": use a hex value like #3B82F6"
+        case .baseIconLoadFailed: return "could not draw the icon"
+        case .iconutilFailed(let status): return "iconutil failed with status \(status)"
+        }
+    }
+
+    public var errorDescription: String? { description }
+}
+
 extension NSColor {
     public convenience init(hexString: String) throws {
         var s = hexString

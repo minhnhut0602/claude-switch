@@ -5,6 +5,9 @@ import ProfileKit
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
     private var statusItem: NSStatusItem!
     private var mgr: ProfileManager?
+    private var claudeBinaryPath = ""
+    private let signIn = SignInController()
+    private var quitAfterSignIn = false
     private var tracker: LastLaunchedTracker!
     private var claudeMissing: Bool = false
     private var createWindow: NSWindow?
@@ -18,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let locator = ClaudeLocator()
 
         if let binary = try? locator.binaryPath() {
+            claudeBinaryPath = binary
             let iconPath = try? locator.iconPath()
             let builder = StubAppBuilder(claudeBinaryPath: binary, baseIconPath: iconPath)
             mgr = ProfileManager(
@@ -69,9 +73,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             errorItem.isEnabled = false
             menu.addItem(errorItem)
         } else {
-            let profiles = (try? mgr?.list()) ?? []
-            for p in profiles.sorted(by: { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }) {
-                let item = NSMenuItem(title: p.name, action: #selector(launchProfile(_:)), keyEquivalent: "")
+            let profiles = ((try? mgr?.list()) ?? [])
+                .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            for p in profiles {
+                // Launching another Claude app now could catch the sign-in link.
+                let item = NSMenuItem(
+                    title: p.name, action: signIn.isRunning ? nil : #selector(launchProfile(_:)),
+                    keyEquivalent: "")
                 item.target = self
                 item.representedObject = p.id
                 item.image = coloredCircle(for: p.color)
@@ -83,12 +91,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             let createItem = NSMenuItem(title: "+ New Profile…", action: #selector(openCreateDialog), keyEquivalent: "")
             createItem.target = self
             menu.addItem(createItem)
+
+            if let name = signIn.profileName {
+                menu.addItem(.separator())
+                menu.addItem(NSMenuItem(
+                    title: "Signing in to \(name)…", action: nil, keyEquivalent: ""))
+                let cancel = NSMenuItem(
+                    title: "Cancel Sign-In", action: #selector(cancelSignIn), keyEquivalent: "")
+                cancel.target = self
+                menu.addItem(cancel)
+            } else if !profiles.isEmpty {
+                let manage = NSMenuItem(title: "Manage Profiles", action: nil, keyEquivalent: "")
+                manage.submenu = manageMenu(profiles)
+                menu.addItem(manage)
+            }
         }
 
         menu.addItem(.separator())
 
         let quitItem = NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(quitItem)
+    }
+
+    private func manageMenu(_ profiles: [Profile]) -> NSMenu {
+        let menu = NSMenu()
+        for profile in profiles {
+            let actions = NSMenu()
+            for (title, action) in [
+                ("Sign In…", #selector(signInProfile(_:))),
+                ("Rename…", #selector(renameProfile(_:))),
+                ("Change Color…", #selector(recolorProfile(_:))),
+                ("Remove…", #selector(removeProfile(_:))),
+            ] {
+                let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+                item.target = self
+                item.representedObject = profile
+                actions.addItem(item)
+            }
+            let item = NSMenuItem(title: profile.name, action: nil, keyEquivalent: "")
+            item.image = coloredCircle(for: profile.color)
+            item.submenu = actions
+            menu.addItem(item)
+        }
+        return menu
     }
 
     private func coloredCircle(for hex: String) -> NSImage? {
@@ -108,15 +153,89 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         do {
             try mgr?.launch(id: id)
         } catch {
-            let alert = NSAlert()
-            alert.messageText = "Could not open \(sender.title)"
-            alert.informativeText = error.localizedDescription
-            NSApp.activate(ignoringOtherApps: true)
-            alert.runModal()
+            ProfileDialogs.showError("Could not open \(sender.title)", error.localizedDescription)
         }
-        if let button = statusItem.button {
-            button.image = statusBadgeIcon()
+        refreshBadge()
+    }
+
+    @objc private func renameProfile(_ sender: NSMenuItem) {
+        guard let mgr, let profile = sender.representedObject as? Profile,
+              let name = ProfileDialogs.askText(
+                title: "Rename \(profile.name)", message: "Quit the profile first if it is running.",
+                value: profile.name, button: "Rename"),
+              name != profile.name else { return }
+        perform("Could not rename \(profile.name)") { try mgr.rename(id: profile.id, to: name) }
+    }
+
+    @objc private func recolorProfile(_ sender: NSMenuItem) {
+        guard let mgr, let profile = sender.representedObject as? Profile,
+              let color = ProfileDialogs.askText(
+                title: "Change color of \(profile.name)", message: "Enter a hex color like #3B82F6.",
+                value: profile.color, button: "Change") else { return }
+        perform("Could not change color") { try mgr.setColor(id: profile.id, color: color) }
+    }
+
+    @objc private func removeProfile(_ sender: NSMenuItem) {
+        guard let mgr, let profile = sender.representedObject as? Profile,
+              let deleteData = ProfileDialogs.confirmRemove(profile) else { return }
+        perform("Could not remove \(profile.name)") {
+            try mgr.remove(id: profile.id, deleteData: deleteData)
         }
+    }
+
+    @objc private func signInProfile(_ sender: NSMenuItem) {
+        guard let mgr, let profile = sender.representedObject as? Profile else { return }
+        let session = ProfileSignIn(manager: mgr, claudeBinaryPath: claudeBinaryPath)
+        let title = "Could not sign in to \(profile.name)"
+        do {
+            // Checked here so nobody is asked to quit apps for nothing.
+            if ProfileSignIn.isSignedIn(dataDir: profile.dataDir) {
+                throw ProfileSignInError.alreadySignedIn(profile.name)
+            }
+            let others = try session.otherApps(than: profile).map { try session.name(of: $0) }
+            if !others.isEmpty, !ProfileDialogs.confirmSignIn(profile, quitting: others) { return }
+        } catch {
+            ProfileDialogs.showError(title, error.localizedDescription)
+            return
+        }
+        signIn.start(session, profile: profile) { [weak self] error, warnings in
+            guard let self else { return }
+            self.refreshBadge()
+            if self.quitAfterSignIn {
+                NSApp.reply(toApplicationShouldTerminate: true)
+                return
+            }
+            if let error, error as? ProfileSignInError != .cancelled {
+                ProfileDialogs.showError(
+                    title, ([error.localizedDescription] + warnings).joined(separator: "\n"))
+            } else if !warnings.isEmpty {
+                ProfileDialogs.showError("Some Claude apps did not reopen",
+                                         warnings.joined(separator: "\n"))
+            }
+        }
+    }
+
+    @objc private func cancelSignIn() { signIn.cancel() }
+
+    /// Quitting mid sign-in would leave the other Claude apps closed.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard signIn.isRunning else { return .terminateNow }
+        quitAfterSignIn = true
+        signIn.cancel()
+        return .terminateLater
+    }
+
+    private func perform<T>(_ failureTitle: String, _ action: () throws -> T) {
+        do {
+            _ = try action()
+        } catch {
+            ProfileDialogs.showError(failureTitle, error.localizedDescription)
+        }
+        refreshBadge()
+    }
+
+    private func refreshBadge() {
+        statusItem.button?.image = statusBadgeIcon()
     }
 
     @objc private func openCreateDialog() {
@@ -133,9 +252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             mgr: mgr,
             onCreated: { [weak self] in
                 self?.closeCreateWindow()
-                if let button = self?.statusItem?.button {
-                    button.image = self?.statusBadgeIcon()
-                }
+                self?.refreshBadge()
             },
             onCancel: { [weak self] in
                 self?.closeCreateWindow()

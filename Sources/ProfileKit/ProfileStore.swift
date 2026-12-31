@@ -5,6 +5,17 @@ public enum ProfileStoreError: Error, Equatable {
     case notFound(String)
 }
 
+extension ProfileStoreError: LocalizedError, CustomStringConvertible {
+    public var description: String {
+        switch self {
+        case .duplicateID(let id): return "a profile with id \"\(id)\" already exists"
+        case .notFound(let id): return "no profile with id \"\(id)\""
+        }
+    }
+
+    public var errorDescription: String? { description }
+}
+
 public final class ProfileStore {
     private let fileURL: URL
 

@@ -10,6 +10,7 @@ final class ProfileSignInTests: XCTestCase {
         var refusesToQuit: Set<Int32> = []
         var opened: [[String]] = []
         var elapsed: TimeInterval = 0
+        var openError: Error?
         var onSleep: (TimeInterval) throws -> Void = { _ in }
 
         var system: ProfileSignIn.System {
@@ -18,7 +19,10 @@ final class ProfileSignInTests: XCTestCase {
                 quit: { pid in
                     if !self.refusesToQuit.contains(pid) { self.running.removeAll { $0.pid == pid } }
                 },
-                open: { self.opened.append($0) },
+                open: {
+                    if let error = self.openError { throw error }
+                    self.opened.append($0)
+                },
                 sleep: { self.elapsed += $0; try? self.onSleep(self.elapsed) })
         }
     }
@@ -142,6 +146,29 @@ final class ProfileSignInTests: XCTestCase {
     func testLiveOpenReportsFailure() {
         let live = ProfileSignIn.System.live(claudeBinaryPath: claude)
         XCTAssertThrowsError(try live.open(["/nonexistent-\(UUID().uuidString).app"]))
+    }
+
+    func testReopenFailureIsReportedAsWarning() throws {
+        let fake = FakeSystem()
+        let (signIn, me, _) = try makeSignIn(fake)
+        fake.running = [ClaudeProcess(pid: 2, dataDir: nil)]
+        fake.openError = OpenCommandError(message: "no app")
+        fake.onSleep = { _ in try self.writeConfig(#"{"windowSizeWasSignedIn":true}"#, for: me) }
+        var reports: [String] = [], warnings: [String] = []
+
+        try signIn.run(me, report: { reports.append($0) }, warn: { warnings.append($0) })
+
+        XCTAssertEqual(warnings, ["Could not reopen a Claude app: no app"])
+        XCTAssertEqual(reports.last, "Me is signed in.")
+    }
+
+    func testErrorsReadWellInDialogs() {
+        XCTAssertEqual((ProfileSignInError.timedOut as Error).localizedDescription,
+                       "sign-in was not finished in time")
+        XCTAssertEqual((IconTinterError.invalidColor("red") as Error).localizedDescription,
+                       "invalid color \"red\": use a hex value like #3B82F6")
+        XCTAssertEqual((ProfileStoreError.notFound("work") as Error).localizedDescription,
+                       "no profile with id \"work\"")
     }
 
     func testRefusesWhenAlreadySignedIn() throws {

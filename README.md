@@ -53,6 +53,8 @@ The other apps have to close because the browser finishes sign-in by opening a
 `claude://` link, and macOS sees all profiles as the same app, so the link can go
 to the wrong one and leave the profile stuck on the sign-in screen.
 
+The menu-bar app does the same from **Manage Profiles → Work → Sign In…**.
+
 To do it by hand, quit the other Claude apps (Cmd+Q), sign in from the profile's
 window, then reopen the regular app with `open -n -a Claude`. Without `-n`, macOS
 may just bring the running profile to the front.
@@ -114,6 +116,10 @@ Click the badge to open the menu:
   the badge updates to that profile's color/letter.
 - **+ New Profile…** — opens a small window (anchored under the icon) to enter
   a name and color, then **Create**. Builds the stub app on the spot.
+- **Manage Profiles** — for each profile: **Sign In…**, **Rename…**,
+  **Change Color…** and **Remove…**. These do the same as the CLI commands.
+  Removing keeps the profile's data unless you tick the box to delete it.
+  While a sign-in is running, the menu shows **Cancel Sign-In** instead.
 - **Quit** — quits the menu-bar app (does not close running Claude profiles).
 
 The CLI and menu-bar app share the same `~/.claude-switch/profiles.json`, so
